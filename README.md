@@ -1,32 +1,9 @@
-# React + TypeScript + Vite
+# Kog
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+<img src="https://raw.githubusercontent.com/dualys/kog/refs/heads/master/kognitara.png" width="250" align="right">
 
-Currently, two official plugins are available:
+<p>
+Kōg is the local, offline-first web dashboard for Kōgnitara — an autonomous cognitive engine designed to weave knowledge locally and make it accessible to the family, even without an internet connection.
+</p>
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
