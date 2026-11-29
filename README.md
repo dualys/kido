@@ -1,5 +1,3 @@
-# Kog
-
 <img src="https://raw.githubusercontent.com/dualys/kog/refs/heads/master/kognitara.png" width="250" align="right">
 
 <p>
