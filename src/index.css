@@ -3,3 +3,26 @@
 body{
     background-color: #000;
 }
+/* Scrollbars sombres assorties au thème Kōg */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #27272a #090b0e;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #090b0e;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #27272a;
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #3f3f46;
+}

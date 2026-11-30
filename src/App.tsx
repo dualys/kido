@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { BrainsBar } from './components/BrainsBar';
+import { KlmTerminal } from './components/KlmTerminal';
 import { MorningReportPage } from './components/MorningReportPage';
 import { NightReviewTable } from './components/NightReviewTable';
 import { ProposalsTable } from './components/ProposalsTable';
 import { ReadyProposalsTable } from './components/ReadyProposalsTable';
 import { ReflectionsTable } from './components/ReflectionsTable';
-import { StatusBar } from './components/StatusBar';
 import { ResearchTable } from './components/ResearchTable';
-import { KlmTerminal } from './components/KlmTerminal';
+import { StatusBar } from './components/StatusBar';
+import { KnowledgeConstellation } from './components/Tree';
+
 export default function App() {
   const [page, setPage] = useState<'dashboard' | 'morning'>('dashboard');
 
@@ -20,6 +22,7 @@ export default function App() {
           <MorningReportPage onBack={() => setPage('dashboard')} />
         ) : (
           <>
+            <KnowledgeConstellation />
             <KlmTerminal />
             <ResearchTable />
             <ReadyProposalsTable />
