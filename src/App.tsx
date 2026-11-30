@@ -9,7 +9,7 @@ import { ReflectionsTable } from './components/ReflectionsTable';
 import { ResearchTable } from './components/ResearchTable';
 import { StatusBar } from './components/StatusBar';
 import { KnowledgeConstellation } from './components/Tree';
-
+import { EditionStudio } from './components/EditionStudio';
 export default function App() {
   const [page, setPage] = useState<'dashboard' | 'morning'>('dashboard');
 
@@ -22,6 +22,7 @@ export default function App() {
           <MorningReportPage onBack={() => setPage('dashboard')} />
         ) : (
           <>
+            <EditionStudio />
             <KnowledgeConstellation />
             <KlmTerminal />
             <ResearchTable />
