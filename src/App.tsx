@@ -6,7 +6,8 @@ import { ProposalsTable } from './components/ProposalsTable';
 import { ReadyProposalsTable } from './components/ReadyProposalsTable';
 import { ReflectionsTable } from './components/ReflectionsTable';
 import { StatusBar } from './components/StatusBar';
-
+import { ResearchTable } from './components/ResearchTable';
+import { KlmTerminal } from './components/KlmTerminal';
 export default function App() {
   const [page, setPage] = useState<'dashboard' | 'morning'>('dashboard');
 
@@ -19,6 +20,8 @@ export default function App() {
           <MorningReportPage onBack={() => setPage('dashboard')} />
         ) : (
           <>
+            <KlmTerminal />
+            <ResearchTable />
             <ReadyProposalsTable />
             <ProposalsTable />
             <ReflectionsTable />
