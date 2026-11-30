@@ -1,10 +1,10 @@
 {
-  "name": "@dualys/kog",
+  "name": "@dualys/kido",
   "private": false,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "module",
   "bin": {
-    "kog": "bin/kog.js"
+    "kog": "bin/kido.js"
   },
   "files": [
     "dist",
