@@ -54,10 +54,18 @@ export interface PrintProfileDto {
   bottom_mm: number;
 }
 
+interface StudyProgressDto {
+  topic: string;
+  affinity: number;
+  chapters_ready: number;
+  target_chapters: number;
+}
+
 interface StudioPayload {
   lessons: LessonDto[];
   books: BookDto[];
   styles: PrintProfileDto[];
+  studies: StudyProgressDto[];
 }
 
 const DEFAULT_PROFILE: PrintProfileDto = {
@@ -81,6 +89,7 @@ export function EditionStudio({ apiBaseUrl = API_BASE_URL }: { apiBaseUrl?: stri
     lessons: [],
     books: [],
     styles: [DEFAULT_PROFILE],
+    studies: [],
   });
   const [tab, setTab] = useState<'lessons' | 'books'>('lessons');
   const [selectedFile, setSelectedFile] = useState<string>('');
@@ -131,7 +140,7 @@ export function EditionStudio({ apiBaseUrl = API_BASE_URL }: { apiBaseUrl?: stri
   const targetFileName =
     tab === 'lessons' ? activeLesson?.file_name : activeBook?.file_name;
 
-  async function handleSaveStyle(e: React.FormEvent) {
+  async function handleSaveStyle(e: React.SyntheticEvent) {
     e.preventDefault();
     setSavingStyle(true);
     setErrorMsg(null);
@@ -242,12 +251,42 @@ export function EditionStudio({ apiBaseUrl = API_BASE_URL }: { apiBaseUrl?: stri
           <span>{compilingPdf ? 'Typesetting PDF...' : 'Export Print PDF'}</span>
         </button>
       </div>
-
-      {errorMsg && (
+     {errorMsg && (
         <div className="px-4 py-2 bg-red-950/60 border-b border-red-800/60 text-xs text-red-300 font-mono">
           {errorMsg}
         </div>
       )}
+
+      {data.studies && data.studies.length > 0 && (
+        <div className="px-4 py-2.5 bg-[#0E1117] border-b border-zinc-800/80 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400 mr-1">
+            Studies:
+          </span>
+          {data.studies.map((s) => {
+            const pct = Math.min(100, Math.round((s.chapters_ready / s.target_chapters) * 100));
+            return (
+              <div
+                key={s.topic}
+                className="px-2.5 py-1 rounded bg-[#141821] border border-zinc-800 text-[11px] flex items-center gap-2"
+                title={`Affinity ${s.affinity.toFixed(2)} — Auto-book at ${s.target_chapters} chapters`}
+              >
+                <span className="text-zinc-200 font-medium capitalize">{s.topic}</span>
+                <span className="font-mono text-amber-300/90">
+                  {s.chapters_ready}/{s.target_chapters}
+                </span>
+                <div className="w-12 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-amber-400 transition-all"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Corps en 3 colonnes : Liste | Aperçu éditorial | Formulaire .kogstyle */}
 
       {/* Corps en 3 colonnes : Liste | Aperçu éditorial | Formulaire .kogstyle */}
       <div className="grid grid-cols-1 lg:grid-cols-12">
@@ -412,8 +451,6 @@ export function EditionStudio({ apiBaseUrl = API_BASE_URL }: { apiBaseUrl?: stri
             </div>
           )}
         </div>
-
-        {/* Colonne 3 : Formulaire de réglages typographiques (.kogstyle) (4 cols) */}
         <form
           onSubmit={handleSaveStyle}
           className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-zinc-800/80 bg-[#12151C] p-4 space-y-3 text-xs"

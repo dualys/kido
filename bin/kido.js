@@ -36,17 +36,19 @@ let kjChild = null;
 let server = null;
 let shuttingDown = false;
 const activeTerms = new Set();
+
 function printStatus(label, badge, ok = true) {
   const cols = process.stdout.columns || 80;
   const star = ok ? pc.green('*') : pc.yellow('*');
   const badgeColor = ok ? pc.green : pc.yellow;
 
-  // Largeur fixe de 6 caractères à l'intérieur des crochets (ex: "  OK  ", " 7789 ")
+  // Badge centré sur exactement 6 caractères (ex: "[  OK  ]", "[ 7789 ]", "[ WAIT ]")
   const innerWidth = 6;
-  const padTotal = Math.max(0, innerWidth - badge.length);
+  const trimmed = String(badge).slice(0, innerWidth);
+  const padTotal = Math.max(0, innerWidth - trimmed.length);
   const padLeft = Math.floor(padTotal / 2);
   const padRight = padTotal - padLeft;
-  const paddedBadge = `${' '.repeat(padLeft)}${badge}${' '.repeat(padRight)}`;
+  const paddedBadge = `${' '.repeat(padLeft)}${trimmed}${' '.repeat(padRight)}`;
 
   const plainLeft = `* ${label}`;
   const plainRight = `[${paddedBadge}]`;
@@ -86,11 +88,11 @@ function checkApi() {
   });
 }
 
-async function waitForApi(timeoutMs = 10000) {
+async function waitForApi(timeoutMs = 45000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (await checkApi()) return true;
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 250));
   }
   return false;
 }
@@ -99,6 +101,7 @@ function startKj() {
   kjChild = spawn(kjBin, [], {
     stdio: ['ignore', 'ignore', 'pipe'],
     env: { ...process.env },
+    detached: true,
   });
 
   kjChild.stderr.on('data', (chunk) => {
@@ -107,7 +110,8 @@ function startKj() {
     }
   });
 
-  kjChild.on('error', () => {
+  kjChild.on('error', (err) => {
+    printStatus(`kj failed to start: ${err.message}`, 'FAIL', false);
     kjChild = null;
   });
 
@@ -128,11 +132,19 @@ function stopKj() {
       printStatus('kj stopped', 'OK', true);
       resolve();
     });
-    kjChild.kill('SIGTERM');
+    try {
+      process.kill(-kjChild.pid, 'SIGTERM');
+    } catch {
+      kjChild.kill('SIGTERM');
+    }
 
     setTimeout(() => {
       if (kjChild && kjChild.exitCode === null) {
-        kjChild.kill('SIGKILL');
+        try {
+          process.kill(-kjChild.pid, 'SIGKILL');
+        } catch {
+          kjChild.kill('SIGKILL');
+        }
       }
       resolve();
     }, 2000);
@@ -153,7 +165,7 @@ async function shutdown() {
 
   if (server) {
     server.close();
-    printStatus('kog server stopped', 'OK', true);
+    printStatus('kido server stopped', 'OK', true);
   }
 
   await stopKj();
@@ -164,13 +176,19 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGHUP', shutdown);
 
-// 1. Démarrer kj en premier
-startKj();
-const apiReady = await waitForApi();
+// 1. Démarrer kj en premier (ou réutiliser une instance déjà prête)
+let apiReady = await checkApi();
 if (apiReady) {
-  printStatus('kj started on localhost', String(apiPort), true);
+  printStatus('kj already running on localhost', String(apiPort), true);
 } else {
-  printStatus('kj offline (using local cache)', 'CACHE', false);
+  printStatus('starting kj and loading registry...', 'WAIT', false);
+  startKj();
+  apiReady = await waitForApi(45000);
+  if (apiReady) {
+    printStatus('kj started on localhost', String(apiPort), true);
+  } else {
+    printStatus('kj offline (using local cache)', 'WARN', false);
+  }
 }
 
 // 2. Serveur HTTP statique
@@ -304,7 +322,7 @@ while True:
 
 server.listen(port, host, () => {
   for (const h of getNetworkHosts()) {
-    printStatus(`kog started on ${h}`, String(port), true);
+    printStatus(`kido started on ${h}`, String(port), true);
   }
-  printStatus(`kog term ready on ws://${allInterfaces ? '0.0.0.0' : 'localhost'}:${port}/ws/term`, String(port), true);
+  printStatus(`kido term ready on ws://${allInterfaces ? '0.0.0.0' : 'localhost'}:${port}/ws/term`, String(port), true);
 });
