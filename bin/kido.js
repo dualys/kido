@@ -88,11 +88,11 @@ function checkApi() {
   });
 }
 
-async function waitForApi(timeoutMs = 45000) {
+async function waitForApi(timeoutMs = 120000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (await checkApi()) return true;
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 500));
   }
   return false;
 }
@@ -183,7 +183,7 @@ if (apiReady) {
 } else {
   printStatus('starting kj and loading registry...', 'WAIT', false);
   startKj();
-  apiReady = await waitForApi(45000);
+  apiReady = await waitForApi(120000);
   if (apiReady) {
     printStatus('kj started on localhost', String(apiPort), true);
   } else {
