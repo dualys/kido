@@ -32,6 +32,30 @@ let server = null;
 let shuttingDown = false;
 const activeTerms = new Set();
 
+function proxyToKj(req, res) {
+  const targetPath = req.url.startsWith('/api/') ? req.url.slice(4) : req.url;
+  const proxyReq = http.request(
+    {
+      hostname: '127.0.0.1',
+      port: apiPort,
+      path: targetPath,
+      method: req.method,
+      headers: { ...req.headers, host: `127.0.0.1:${apiPort}` },
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
+
+  proxyReq.on('error', () => {
+    res.writeHead(502, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'kj service unreachable' }));
+  });
+
+  req.pipe(proxyReq);
+}
+
 function printStatus(label, badge, ok = true) {
   const cols = process.stdout.columns || 80;
   const star = ok ? pc.green('*') : pc.yellow('*');
@@ -68,18 +92,23 @@ function getNetworkHosts() {
   return hosts;
 }
 
-function checkExternalApi() {
-  return new Promise((resolve) => {
-    const req = http.get(`http://127.0.0.1:${apiPort}/status`, (res) => {
-      res.resume();
-      resolve(res.statusCode === 200);
+async function checkExternalApi(retries = 6) {
+  for (let i = 0; i < retries; i++) {
+    const ok = await new Promise((resolve) => {
+      const req = http.get(`http://127.0.0.1:${apiPort}/status`, (res) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+      });
+      req.on('error', () => resolve(false));
+      req.setTimeout(500, () => {
+        req.destroy();
+        resolve(false);
+      });
     });
-    req.on('error', () => resolve(false));
-    req.setTimeout(500, () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
+    if (ok) return true;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
 }
 
 function openBrowser(url) {
@@ -141,8 +170,16 @@ if (apiReady) {
 // 2. Serveur HTTP statique
 server = http.createServer(async (req, res) => {
   if (await handleLocalToolsRequest(req, res)) return;
+    const rawPath = (req.url || '/').split('?')[0];
+  const kjRoutes = [
+    '/api/', '/status', '/brains', '/tree', '/proposals',
+    '/diff/', '/reflections', '/research', '/equivalences',
+    '/night', '/morning', '/studio', '/family',
+  ];
+  if (kjRoutes.some((prefix) => rawPath === prefix || rawPath.startsWith(prefix))) {
+    return proxyToKj(req, res);
+  }
 
-  const rawPath = (req.url || '/').split('?')[0];
   const safeSuffix = path.normalize(rawPath).replace(/^(\.\.(\/|\\|$))+/, '');
   let filePath = path.join(distDir, safeSuffix === '/' ? 'index.html' : safeSuffix);
 

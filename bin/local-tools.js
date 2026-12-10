@@ -538,9 +538,7 @@ async function handleApiRequest(req, res) {
       }
       return true;
     }
-
-    sendJson(res, 404, { error: 'Unknown local tools route.' });
-    return true;
+    return false;
   } catch (error) {
     const status = Number.isInteger(error.statusCode) ? error.statusCode : 500;
     if (status >= 500) console.error(`Local tools request failed: ${error.message}`);
