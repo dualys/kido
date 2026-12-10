@@ -6,11 +6,13 @@ import {
   Maximize2,
   Minimize2,
   Network,
+  RotateCcw,
   Search,
   Sparkles,
   X,
 } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { isNoiseLabel, normalizeSearch } from './text';
 
 interface RawConcept {
   id: string;
@@ -212,14 +214,15 @@ export function KnowledgeConstellation({
 
   // Recherche instantanée parmi tous les concepts
   const searchResults = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = normalizeSearch(query.trim());
     if (!q) return [];
     return visibleConcepts
       .filter(
         (c) =>
-          c.label.toLowerCase().includes(q) ||
-          c.id.toLowerCase().includes(q) ||
-          c.description.toLowerCase().includes(q)
+          !isNoiseLabel(c.label) && (
+          normalizeSearch(c.label).includes(q) ||
+          normalizeSearch(c.id).includes(q) ||
+          normalizeSearch(c.description).includes(q))
       )
       .slice(0, 12);
   }, [visibleConcepts, query]);
@@ -241,7 +244,7 @@ export function KnowledgeConstellation({
   };
 
   return (
-    <section aria-label="Knowledge Constellation" className={expanded ? 'constellation-fullscreen bg-[#090B0E]' : 'bg-[#12151C] border border-zinc-800/80 rounded-lg overflow-hidden shadow-xl'}>
+    <section aria-label="Knowledge Constellation" className={expanded ? 'constellation-fullscreen fixed inset-0 z-50 w-screen h-screen bg-[#090B0E]' : 'bg-[#12151C] border border-zinc-800/80 rounded-lg overflow-hidden shadow-xl'}>
       {/* Barre supérieure : Titre + Soleils rapides + Recherche */}
       <div className={expanded ? 'constellation-hud' : 'px-4 py-3 bg-[#161A23] border-b border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3'}>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -337,12 +340,21 @@ export function KnowledgeConstellation({
           </select>}
           <button
             type="button"
+            onClick={() => { setQuery(''); setBrainFilter('all'); setHistory([]); setActiveId('family'); setInspectorOpen(true); }}
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs bg-[#0B0D11] text-zinc-300 border border-zinc-800 hover:border-zinc-600 transition-colors cursor-pointer shrink-0"
+            title="Reset the constellation view"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Reset
+          </button>
+          <button
+            type="button"
             onClick={() => { setExpanded((v) => !v); if (expanded) setBrainFilter('all'); }}
-            className="inline-flex items-center justify-center p-1.5 rounded-md text-xs bg-[#0B0D11] text-zinc-300 border border-zinc-800 hover:border-zinc-600 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs bg-[#0B0D11] text-zinc-300 border border-zinc-800 hover:border-zinc-600 transition-colors cursor-pointer shrink-0"
             aria-label={expanded ? 'Exit Full Screen' : 'Full Screen'}
             title={expanded ? 'Exit Full Screen (Esc)' : 'Full Screen (F)'}
           >
             {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            Full Screen
           </button>
        </div>
        </div>

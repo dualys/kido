@@ -115,6 +115,9 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
           pageSize={controls.pageSize}
           onPageSizeChange={controls.setPageSize}
           onPageSizeStep={controls.stepPageSize}
+          page={controls.page}
+          totalPages={controls.totalPages}
+          onPageChange={controls.setPage}
           searchPlaceholder="Search research..."
         />
       </div>

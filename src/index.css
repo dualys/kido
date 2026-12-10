@@ -69,7 +69,7 @@ select:disabled {
 .icon-bar-button::after { content: attr(data-tooltip); position: absolute; left: calc(100% + .8rem); top: 50%; transform: translateY(-50%); white-space: nowrap; padding: .4rem .6rem; border: 1px solid #3f3f46; border-radius: .35rem; background: #181b23; color: #f4f4f5; font-size: .75rem; pointer-events: none; opacity: 0; visibility: hidden; box-shadow: 0 .5rem 1rem #0008; }
 .icon-bar-button:hover::after, .icon-bar-button:focus-visible::after { opacity: 1; visibility: visible; }
 .icon-bar-separator { width: 2rem; border-top: 1px solid #3f3f46; margin: .15rem 0; }
-.pulsar-header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem; border-bottom: 1px solid #27272a; background: #12151c; }
+.pulsar-header { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem; border-bottom: 1px solid #27272a; background: #12151c; }
 .pulsar { width: .55rem; height: .55rem; display: inline-block; border-radius: 50%; background: #71717a; }
 .pulsar.awake { background: #34d399; box-shadow: 0 0 6px #34d399; }
 .pulsar.drowsy { background: #fbbf24; }
@@ -85,7 +85,7 @@ select:disabled {
 .palette-result { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: .65rem; text-align: left; border-radius: .375rem; }
 .palette-result[aria-selected="true"], .palette-result:focus-visible { background: #273344; outline: none; }
 .palette-badge { flex: none; border: 1px solid #52525b; border-radius: .3rem; padding: .1rem .4rem; color: #a1a1aa; font-size: .7rem; }
-.constellation-fullscreen { position: fixed; z-index: 35; inset: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
+.constellation-fullscreen { position: fixed; z-index: 50; inset: 0; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; }
 .constellation-hud { position: absolute; z-index: 30; top: 1rem; left: 50%; transform: translateX(-50%); width: min(44rem, calc(100% - 2rem)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .75rem; border: 1px solid #3f3f46; border-radius: .75rem; background: #161a23e8; box-shadow: 0 1rem 2rem #0008; backdrop-filter: blur(12px); }
 .constellation-fullscreen .constellation-hud + div { height: 100%; }
 .constellation-fullscreen .absolute.top-3.left-3 { top: auto; bottom: 1rem; }

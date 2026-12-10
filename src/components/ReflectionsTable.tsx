@@ -93,6 +93,9 @@ export function ReflectionsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Refle
           pageSize={controls.pageSize}
           onPageSizeChange={controls.setPageSize}
           onPageSizeStep={controls.stepPageSize}
+          page={controls.page}
+          totalPages={controls.totalPages}
+          onPageChange={controls.setPage}
           searchPlaceholder="Search reflections..."
         />
       </div>

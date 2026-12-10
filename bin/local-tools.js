@@ -14,7 +14,7 @@ const RELEASES_DIR = path.join(DATA_DIR, 'releases');
 const SEEDS_DIR = path.join(DATA_DIR, 'seeds');
 const RELEASES_MANIFEST = path.join(RELEASES_DIR, 'manifest.json');
 const WHITELIST_FILE = path.join(DATA_DIR, 'exhalis-whitelist.json');
-const ALLOWED_EXTENSIONS = new Set(['.txt', '.md', '.pdf', '.json', '.csv']);
+const ALLOWED_EXTENSIONS = new Set(['.txt', '.md', '.pdf', '.json', '.csv', '.mp3', '.ogg', '.flac', '.wav', '.opus']);
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_UPLOAD_JSON_BYTES = Math.ceil(MAX_UPLOAD_BYTES / 3) * 4 + 1024 * 1024;
@@ -120,7 +120,7 @@ function safeRelativePath(value) {
     throw requestError('Hidden files and path traversal are not allowed.');
   }
   if (!ALLOWED_EXTENSIONS.has(path.posix.extname(parts.at(-1)).toLowerCase())) {
-    throw requestError('Only TXT, MD, PDF, JSON, and CSV files are allowed.');
+    throw requestError('Only TXT, MD, PDF, JSON, CSV, MP3, OGG, FLAC, WAV, and OPUS files are allowed.');
   }
   return parts;
 }
@@ -893,6 +893,11 @@ function contentTypeFor(name) {
     case '.json': return 'application/json; charset=utf-8';
     case '.csv': return 'text/csv; charset=utf-8';
     case '.pdf': return 'application/pdf';
+    case '.mp3': return 'audio/mpeg';
+    case '.ogg':
+    case '.opus': return 'audio/ogg';
+    case '.flac': return 'audio/flac';
+    case '.wav': return 'audio/wav';
     default: return 'application/octet-stream';
   }
 }

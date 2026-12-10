@@ -18,6 +18,7 @@ import { UsbManagerPage } from './components/UsbManagerPage';
 import { KnowledgeImagePage } from './components/KnowledgeImagePage';
 import { KnowledgeWiki } from './components/KnowledgeWiki';
 import { getWikiConcepts, useKnowledge } from './components/useKnowledge';
+import { normalizeSearch } from './components/text';
 import { useSeeds } from './components/useSeeds';
 import { useBattery } from './components/useBattery';
 
@@ -62,13 +63,12 @@ export default function App() {
 
   function navigate(next: Page) { if (next === 'terminal') setTerminalStarted(true); setPage(next); setDrawer(false); setPalette(false); setSleep(false); }
   function openConcept(id: string) { setSelected(id); navigate('wiki'); }
-  const search = query.trim().toLocaleLowerCase();
-  const matchingPages = pages.filter((item) => item.label.toLocaleLowerCase().includes(search));
+  const search = normalizeSearch(query.trim());
+  const matchingPages = pages.filter((item) => normalizeSearch(item.label).includes(search));
   const sleepAction = 'Toggle Sanctuary Mode';
-  const showSleepAction = `${sleepAction} alt s`.toLocaleLowerCase().includes(search);
+  const showSleepAction = normalizeSearch(`${sleepAction} alt s`).includes(search);
   const matchingConcepts = palette ? wikiConcepts.filter((concept) =>
-      Array.from(concept.label.trim()).length >= 2 &&
-      `${concept.label} ${concept.description}`.toLocaleLowerCase().includes(search)).slice(0, 20) : [];
+      normalizeSearch(`${concept.label} ${concept.description}`).includes(search)).slice(0, 20) : [];
   const results = [
     ...matchingPages.map((item) => ({ key: `view:${item.id}`, label: item.label, category: 'View', run: () => navigate(item.id) })),
     ...(showSleepAction ? [{ key: 'action:sleep', label: sleepAction, category: 'Action', run: () => { setSleep((value) => !value); setPalette(false); } }] : []),

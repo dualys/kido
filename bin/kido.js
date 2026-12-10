@@ -92,7 +92,7 @@ function getNetworkHosts() {
   return hosts;
 }
 
-async function checkExternalApi(retries = 6) {
+async function checkExternalApi(retries = 12) {
   for (let i = 0; i < retries; i++) {
     const ok = await new Promise((resolve) => {
       const req = http.get(`http://127.0.0.1:${apiPort}/status`, (res) => {
@@ -100,13 +100,13 @@ async function checkExternalApi(retries = 6) {
         resolve(res.statusCode === 200);
       });
       req.on('error', () => resolve(false));
-      req.setTimeout(500, () => {
+      req.setTimeout(1000, () => {
         req.destroy();
         resolve(false);
       });
     });
     if (ok) return true;
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 1000));
   }
   return false;
 }

@@ -88,6 +88,9 @@ export function ProposalsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Proposa
           pageSize={controls.pageSize}
           onPageSizeChange={controls.setPageSize}
           onPageSizeStep={controls.stepPageSize}
+          page={controls.page}
+          totalPages={controls.totalPages}
+          onPageChange={controls.setPage}
           searchPlaceholder="Search hypotheses..."
         />
       </div>

@@ -96,6 +96,9 @@ export function NightReviewTable({
             pageSize={controls.pageSize}
             onPageSizeChange={controls.setPageSize}
             onPageSizeStep={controls.stepPageSize}
+            page={controls.page}
+            totalPages={controls.totalPages}
+            onPageChange={controls.setPage}
             searchPlaceholder="Search night review..."
           />
           <button

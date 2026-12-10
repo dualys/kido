@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { normalizeSearch } from './text';
 
 export const PAGE_SIZES = [10, 25, 50, 100] as const;
 
@@ -27,12 +28,12 @@ export function useTableControls<T>(
   const [page, setPage] = useState(1);
 
   const filteredItems = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase();
+    const normalizedQuery = normalizeSearch(query.trim());
     return items.filter((item) => {
       const matchesQuery =
         !normalizedQuery ||
         getSearchValues(item).some((value) =>
-          String(value ?? '').toLocaleLowerCase().includes(normalizedQuery),
+          normalizeSearch(value).includes(normalizedQuery),
         );
       if (!matchesQuery) return false;
 

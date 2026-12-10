@@ -81,6 +81,9 @@ export function ReadyProposalsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Re
           pageSize={controls.pageSize}
           onPageSizeChange={controls.setPageSize}
           onPageSizeStep={controls.stepPageSize}
+          page={controls.page}
+          totalPages={controls.totalPages}
+          onPageChange={controls.setPage}
           searchPlaceholder="Filter ready proposals..."
         />
       </div>

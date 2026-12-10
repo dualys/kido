@@ -126,7 +126,7 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
         <div className="mb-3 flex items-start gap-2 text-sm text-emerald-200">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            Allowed formats: TXT, MD, PDF, JSON, CSV. Hidden paths and traversal are rejected server-side.
+            Allowed formats: TXT, MD, PDF, JSON, CSV, MP3, OGG, FLAC, WAV, OPUS (audio plays in the Sanctuary player). Hidden paths and traversal are rejected server-side.
             Limits: 10 MiB per file, 25 MiB per selection.
           </p>
         </div>
@@ -160,7 +160,7 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
             className="sr-only"
             type="file"
             multiple
-            accept=".txt,.md,.pdf,.json,.csv"
+            accept=".txt,.md,.pdf,.json,.csv,.mp3,.ogg,.flac,.wav,.opus"
             onChange={(event) => void authorizeFiles(event.target.files)}
             aria-label="Select files to authorize"
           />
@@ -170,7 +170,7 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
             type="file"
             multiple
             webkitdirectory=""
-            accept=".txt,.md,.pdf,.json,.csv"
+            accept=".txt,.md,.pdf,.json,.csv,.mp3,.ogg,.flac,.wav,.opus"
             onChange={(event) => void authorizeFiles(event.target.files)}
             aria-label="Select a folder to authorize"
           />

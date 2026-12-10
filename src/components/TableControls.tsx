@@ -8,6 +8,9 @@ export function TableToolbar({
   pageSize,
   onPageSizeChange,
   onPageSizeStep,
+  page,
+  totalPages,
+  onPageChange,
   searchPlaceholder,
 }: {
   query: string;
@@ -16,6 +19,9 @@ export function TableToolbar({
   pageSize: number;
   onPageSizeChange: (value: number) => void;
   onPageSizeStep: (direction: -1 | 1) => void;
+  page: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
   searchPlaceholder: string;
 }) {
   return (
@@ -75,6 +81,25 @@ export function TableToolbar({
           className="rounded border border-zinc-800 bg-[#0B0D11] px-2 py-1 text-xs hover:border-zinc-600 disabled:opacity-40"
         >
           +
+        </button>
+      </div>
+      <div className="flex items-center gap-1 self-start sm:self-auto">
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          disabled={page <= 1}
+          className="cursor-pointer rounded border border-zinc-800 bg-[#0B0D11] px-2 py-1 text-xs hover:border-zinc-600 disabled:cursor-default disabled:opacity-40"
+        >
+          &lt; Prev
+        </button>
+        <span className="whitespace-nowrap px-1 font-mono text-[11px] text-zinc-400">Page {page} of {totalPages}</span>
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          disabled={page >= totalPages}
+          className="cursor-pointer rounded border border-zinc-800 bg-[#0B0D11] px-2 py-1 text-xs hover:border-zinc-600 disabled:cursor-default disabled:opacity-40"
+        >
+          Next &gt;
         </button>
       </div>
     </div>

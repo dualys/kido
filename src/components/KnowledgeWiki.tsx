@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { get, set } from 'idb-keyval';
 import { getWikiConcepts, type Knowledge } from './useKnowledge';
 import type { useSeeds } from './useSeeds';
+import { normalizeSearch } from './text';
+
+const linkClass = 'cursor-pointer text-sky-300 underline-offset-2 hover:text-sky-100 hover:underline';
 
 interface Draft { concept: string; passage: string; kind: string; text: string }
 
@@ -19,6 +22,8 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
   const [text, setText] = useState('');
   const [kind, setKind] = useState('Enseignement');
   const [message, setMessage] = useState('');
+  const articleRef = useRef<HTMLElement>(null);
+  const memoryRef = useRef<HTMLElement>(null);
   const characterCount = Array.from(text.trim()).length;
 
   useEffect(() => {
@@ -29,9 +34,15 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
 
   const concepts = useMemo(() => getWikiConcepts(data), [data]);
   const current = concepts.find((concept) => concept.id === selected) ?? concepts[0];
+  const normalizedQuery = normalizeSearch(query.trim());
   const filtered = concepts.filter((concept) =>
-    `${concept.label} ${concept.description}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()) &&
+    normalizeSearch(`${concept.label} ${concept.description}`).includes(normalizedQuery) &&
     (origin === 'Tous' || concept.origin?.toLocaleLowerCase() === origin.toLocaleLowerCase()));
+  useEffect(() => {
+    articleRef.current?.scrollTo({ top: 0 });
+    memoryRef.current?.scrollTo({ top: 0 });
+  }, [current?.id]);
+
   const links = current ? data.edges.filter((edge) => edge.from === current.id || edge.to === current.id) : [];
   const brains = current ? data.concepts.filter((concept) => concept.id === current.id && concept.brain >= 0 && concept.brain < 8).map((concept) => concept.brain) : [];
   const linkedReflections = current ? data.reflections.filter((reflection) =>
@@ -68,22 +79,22 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
       const after = description.slice(offset);
       const startsInsideWord = /^[\p{L}\p{N}_]/u.test(part) && /[\p{L}\p{N}_]$/u.test(before);
       const endsInsideWord = /[\p{L}\p{N}_]$/u.test(part) && /^[\p{L}\p{N}_]/u.test(after);
-      return match && !startsInsideWord && !endsInsideWord ? <button className="text-sky-300 underline" key={index} onClick={() => onSelect(match.id)}>{part}</button> : part;
+      return match && !startsInsideWord && !endsInsideWord ? <button className={linkClass} key={index} onClick={() => onSelect(match.id)}>{part}</button> : part;
     });
   }
 
-  return <section className="space-y-3">
-    <h1 className="text-xl font-semibold">Knowledge Ark</h1>
+  return <section className="flex flex-col gap-3 lg:h-[calc(100vh-4rem)] lg:overflow-hidden">
+    <h1 className="shrink-0 text-xl font-semibold">Knowledge Ark</h1>
     {message && <p role="status" className="text-amber-300 text-sm">{message}</p>}
-    <div className="grid gap-3 lg:grid-cols-[minmax(12rem,1fr)_minmax(20rem,2fr)_minmax(12rem,1fr)]">
-      <aside className="wiki-panel space-y-3">
+    <div className="grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-rows-1 lg:grid-cols-[minmax(12rem,1fr)_minmax(20rem,2fr)_minmax(12rem,1fr)]">
+      <aside className="wiki-panel space-y-3 lg:overflow-y-auto">
         <h2>Index &amp; Seeds</h2>
         <input aria-label="Search concepts" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search..." className="wiki-input" />
         <select aria-label="Origin" value={origin} onChange={(e) => setOrigin(e.target.value)}>
           {[['Tous', 'All'], ['Famille', 'Family'], ['Récolté Web', 'Web Harvest'], ['Oracles de Rêve', 'Dream Oracles']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         {origin !== 'Tous' && <p className="text-xs text-zinc-400">The current kj service does not provide concept origins.</p>}
-        <ul className="max-h-80 overflow-auto">{filtered.slice(0, 200).map((concept) => <li key={concept.id}><button className="text-left text-sky-300 hover:underline" onClick={() => onSelect(concept.id)}>{concept.label}</button></li>)}</ul>
+        <ul className="max-h-80 overflow-auto">{filtered.slice(0, 200).map((concept) => <li key={concept.id}><button className={`text-left ${linkClass}`} onClick={() => onSelect(concept.id)}>{concept.label}</button></li>)}</ul>
         {filtered.length > 200 && <p className="text-xs text-zinc-400">200 / {filtered.length} concepts — refine your search.</p>}
         <h3>Pending Seeds</h3>
         <form onSubmit={(e) => { e.preventDefault(); const value = topic.trim(); if (value) void seeds.add(value).then((saved) => { if (saved) setTopic(''); }); }} className="flex gap-1">
@@ -94,7 +105,7 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
         {seeds.notice && <p role="status" className="text-xs text-amber-300">{seeds.notice}</p>}
         <ul>{seeds.seeds.map((seed) => <li key={seed.id} className="flex justify-between gap-2"><span>{seed.topic}{seed.error && <small className="block text-amber-300">{seed.error}</small>}</span><button aria-label={`Remove ${seed.topic}`} onClick={() => void seeds.remove(seed.id)}>×</button></li>)}</ul>
       </aside>
-      <article className="wiki-panel space-y-4">
+      <article ref={articleRef} className="wiki-panel space-y-4 lg:overflow-y-auto">
         {current ? <>
           <h2 className="text-lg font-semibold">{current.label}</h2>
           <p className="whitespace-pre-wrap leading-relaxed" onMouseUp={(e) => {
@@ -112,7 +123,7 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
         {data.lessons.length > 0 && <details><summary>Local lessons ({data.lessons.length})</summary>{data.lessons.map((lesson) => <details key={lesson.name}><summary>{lesson.name}</summary><pre className="whitespace-pre-wrap break-words">{lesson.content}</pre></details>)}</details>}
         {current && drafts.some((draft) => draft.concept === current.id) && <details><summary>Local drafts</summary>{drafts.filter((draft) => draft.concept === current.id).map((draft, index) => <div key={index} className="border-t border-zinc-700 py-2"><strong>{draft.kind === 'Enseignement' ? 'Teaching' : draft.kind}</strong><blockquote className="text-zinc-400">{draft.passage}</blockquote><p className="whitespace-pre-wrap">{draft.text}</p></div>)}</details>}
       </article>
-      <aside className="wiki-panel space-y-3">
+      <aside ref={memoryRef} className="wiki-panel space-y-3 lg:overflow-y-auto">
         <h2>Living Memory</h2>
         <p>Confidence: {current && Number.isFinite(current.confidence) ? `${Math.round(current.confidence * 100)}%` : '—'}</p>
         <p>Brains: {[...new Set(brains)].map((brain) => `Brain ${brain}`).join(', ') || '—'}</p>
@@ -120,7 +131,7 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
         <ul>{links.map((edge, index) => {
           const target = concepts.find((concept) => concept.id === (edge.from === current?.id ? edge.to : edge.from));
           const relation = edge.relation === 'GrowsFrom' ? edge.from === current?.id ? 'Parent' : 'Child' : edge.relation;
-          return target && <li key={index}><span className="text-zinc-400">{relation} : </span><button className="text-sky-300 underline" onClick={() => onSelect(target.id)}>{target.label}</button></li>;
+          return target && <li key={index}><span className="text-zinc-400">{relation} : </span><button className={linkClass} onClick={() => onSelect(target.id)}>{target.label}</button></li>;
         })}</ul>
         <h3>Related Hypotheses</h3>
         {linkedHypotheses.map((hypothesis) => <p key={hypothesis.id} className="text-sm text-zinc-300">{hypothesis.statement}</p>)}

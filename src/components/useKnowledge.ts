@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get, set } from 'idb-keyval';
 import type { ReflectionEntry } from './ReflectionsTable';
+import { isNoiseLabel } from './text';
 
 export interface Concept {
   id: string;
@@ -66,7 +67,7 @@ export function getWikiConcepts(data: Knowledge): Concept[] {
     merged.set(`lesson:${lesson.name}`, { id: `lesson:${lesson.name}`, label, description, confidence: NaN, brain: -1 });
     labels.add(label.toLocaleLowerCase());
   }
-  return [...merged.values()].sort((a, b) => a.label.localeCompare(b.label));
+  return [...merged.values()].filter((concept) => !isNoiseLabel(concept.label)).sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export function useKnowledge() {
