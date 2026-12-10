@@ -390,7 +390,7 @@ export function EditionStudio({ apiBaseUrl = API_BASE_URL }: { apiBaseUrl?: stri
               {activeLesson.bridges.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
-                    Ponts avec le Sanctuaire
+                    Sanctuary Connections
                   </div>
                   <ul className="space-y-1 text-xs text-zinc-300">
                     {activeLesson.bridges.map((b, i) => (
@@ -523,9 +523,9 @@ export function EditionStudio({ apiBaseUrl = API_BASE_URL }: { apiBaseUrl?: stri
                 onChange={(e) => setProfile({ ...profile, lang: e.target.value })}
                 className="w-full bg-[#0B0D11] border border-zinc-800 rounded px-2.5 py-1.5 text-zinc-200"
               >
-                <option value="fr">Français (fr)</option>
+                <option value="fr">French (fr)</option>
                 <option value="en">English (en)</option>
-                <option value="es">Español (es)</option>
+                <option value="es">Spanish (es)</option>
                 <option value="auto">Auto</option>
               </select>
             </label>

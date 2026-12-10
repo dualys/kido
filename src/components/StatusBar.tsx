@@ -30,7 +30,7 @@ interface StatusBarProps {
 }
 
 function formatClock(date: Date) {
-  return date.toLocaleTimeString('en-GB', {
+  return date.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -40,7 +40,7 @@ function formatClock(date: Date) {
 function formatTimer(targetTs: number | null | undefined, nowMs: number) {
   if (!targetTs) return '—';
   const targetDate = new Date(targetTs * 1000);
-  const timeStr = targetDate.toLocaleTimeString('en-GB', {
+  const timeStr = targetDate.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
   });

@@ -108,7 +108,7 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
     <section className="mx-auto w-full max-w-6xl space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-[#12151C] p-4">
         <div>
-          <h1 className="text-xl font-semibold text-zinc-100">Portail des Exhalis</h1>
+          <h1 className="text-xl font-semibold text-zinc-100">Exhalis Portal</h1>
           <p className="mt-1 max-w-3xl text-sm text-zinc-400">
             Authorize only selected files or folders. Kido stores a private copy of the supported documents below;
             your other local files are never enumerated or read.
@@ -207,7 +207,7 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
                       {file.relativePath}
                     </a>
                     <p className="mt-0.5 text-xs text-zinc-500">
-                      {file.status} · {(file.size / 1024).toFixed(1)} KiB · {new Date(file.createdAt).toLocaleString()}
+                      {file.status} · {(file.size / 1024).toFixed(1)} KiB · {new Date(file.createdAt).toLocaleString('en-US')}
                     </p>
                   </div>
                 </div>

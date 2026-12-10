@@ -202,7 +202,7 @@ try {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 p-2" aria-label="Commandes rapides">
+      <div className="flex flex-wrap gap-2 p-2" aria-label="Quick commands">
         {['status', 'dream', 'nap', 'meditate', 'council', 'compact'].map((command) => (
           <button key={command} className="wiki-button" disabled={!connected} onClick={() => {
             if (wsRef.current?.readyState === WebSocket.OPEN) {

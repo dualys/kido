@@ -74,7 +74,7 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
 
   function formatDate(ts: number) {
     if (!ts) return '—';
-    return new Date(ts * 1000).toLocaleString('en-GB', {
+    return new Date(ts * 1000).toLocaleString('en-US', {
       day: '2-digit',
       month: '2-digit',
       hour: '2-digit',

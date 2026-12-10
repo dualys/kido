@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Boxes, HardDrive, LayoutDashboard, Menu, Search, TerminalSquare, X } from 'lucide-react';
+import { BookOpen, Boxes, Command, FlaskConical, HardDrive, LayoutDashboard, Menu, TerminalSquare, X } from 'lucide-react';
 import { BrainsBar } from './components/BrainsBar';
 import { KlmTerminal } from './components/KlmTerminal';
 import { MorningReportPage } from './components/MorningReportPage';
@@ -23,12 +23,12 @@ import { useBattery } from './components/useBattery';
 
 type Page = 'dashboard' | 'wiki' | 'research' | 'terminal' | 'exhalis' | 'system' | 'morning' | 'image';
 const pages = [
-  { id: 'dashboard', label: 'Sanctuaire & Constellation', icon: LayoutDashboard },
-  { id: 'wiki', label: 'Arche du Savoir', icon: BookOpen },
-  { id: 'research', label: 'Recherche & Réflexions', icon: Search },
-  { id: 'terminal', label: 'Terminal klm & Cycles', icon: TerminalSquare },
-  { id: 'exhalis', label: 'Portail des Exhalis', icon: Boxes },
-  { id: 'system', label: 'Système, USB & Images', icon: HardDrive },
+  { id: 'dashboard', label: 'Sanctuary & Constellation', icon: LayoutDashboard },
+  { id: 'wiki', label: 'Knowledge Ark', icon: BookOpen },
+  { id: 'research', label: 'Research & Reflections', icon: FlaskConical },
+  { id: 'terminal', label: 'KLM Terminal & Cycles', icon: TerminalSquare },
+  { id: 'exhalis', label: 'Exhalis Portal', icon: Boxes },
+  { id: 'system', label: 'System, USB & QEMU Images', icon: HardDrive },
 ] as const;
 
 export default function App() {
@@ -37,6 +37,7 @@ export default function App() {
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [query, setQuery] = useState('');
+  const [activeResult, setActiveResult] = useState(0);
   const [selected, setSelected] = useState('');
   const [article, setArticle] = useState<ResearchItem | null>(null);
   const [sleep, setSleep] = useState(false);
@@ -49,7 +50,7 @@ export default function App() {
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setDrawer(false); setPalette(false); }
-      if (event.ctrlKey && event.key.toLowerCase() === 'k') { event.preventDefault(); setPalette((value) => !value); setQuery(''); }
+      if (event.ctrlKey && event.key.toLowerCase() === 'k') { event.preventDefault(); setPalette((value) => !value); setQuery(''); setActiveResult(0); }
       if (event.altKey && event.key.toLowerCase() === 's') { event.preventDefault(); setSleep((value) => !value); }
     };
     const updateOnline = () => setOnline(navigator.onLine);
@@ -63,55 +64,67 @@ export default function App() {
   function openConcept(id: string) { setSelected(id); navigate('wiki'); }
   const search = query.trim().toLocaleLowerCase();
   const matchingPages = pages.filter((item) => item.label.toLocaleLowerCase().includes(search));
-  const sleepAction = `${sleep ? 'Quitter' : 'Activer'} le mode veille`;
+  const sleepAction = 'Toggle Sanctuary Mode';
   const showSleepAction = `${sleepAction} alt s`.toLocaleLowerCase().includes(search);
-  const matchingConcepts = useMemo(() => {
-    if (!palette) return [];
-    return wikiConcepts.filter((concept) =>
-      `${concept.label} ${concept.description}`.toLocaleLowerCase().includes(search)).slice(0, 20);
-  }, [wikiConcepts, search, palette]);
+  const matchingConcepts = palette ? wikiConcepts.filter((concept) =>
+      Array.from(concept.label.trim()).length >= 2 &&
+      `${concept.label} ${concept.description}`.toLocaleLowerCase().includes(search)).slice(0, 20) : [];
+  const results = [
+    ...matchingPages.map((item) => ({ key: `view:${item.id}`, label: item.label, category: 'View', run: () => navigate(item.id) })),
+    ...(showSleepAction ? [{ key: 'action:sleep', label: sleepAction, category: 'Action', run: () => { setSleep((value) => !value); setPalette(false); } }] : []),
+    ...matchingConcepts.map((concept) => ({ key: `concept:${concept.id}`, label: concept.label, category: 'Concept', run: () => openConcept(concept.id) })),
+  ];
+  const selectedResult = Math.min(activeResult, Math.max(0, results.length - 1));
 
   return <div className="min-h-screen bg-[#0B0D11] text-zinc-100 pb-14 pl-16">
-    <nav className="icon-bar" aria-label="Navigation principale">
-      <button aria-label="Ouvrir le menu" title="Menu" onClick={() => setDrawer(true)}><Menu /></button>
-      {pages.map(({ id, label, icon: Icon }) => <button key={id} title={label} aria-label={label} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon /></button>)}
-      <button aria-label="Palette de commandes" title="Palette (Ctrl+K)" onClick={() => { setQuery(''); setPalette(true); }}><Search /></button>
+    <nav className="icon-bar" aria-label="Main navigation">
+      <button className="icon-bar-button" data-tooltip="Command Palette (Ctrl+K)" aria-label="Open Command Palette" onClick={() => { setQuery(''); setActiveResult(0); setPalette(true); }}><Command /></button>
+      <div className="icon-bar-separator" role="separator" />
+      {pages.map(({ id, label, icon: Icon }) => <button className="icon-bar-button" data-tooltip={label} key={id} aria-label={label} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}><Icon /></button>)}
+      <button className="icon-bar-button" data-tooltip="Open menu" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu /></button>
     </nav>
     <BrainsBar />
     {drawer && <div className="overlay" onClick={() => setDrawer(false)}>
       <aside className="drawer" aria-label="Menu" onClick={(event) => event.stopPropagation()}>
-        <button aria-label="Fermer le menu" onClick={() => setDrawer(false)}><X /></button>
+        <button aria-label="Close menu" onClick={() => setDrawer(false)}><X /></button>
         <h2 className="text-xl font-semibold">Kido</h2>
         {pages.map(({ id, label }) => <button className="drawer-link" key={id} onClick={() => navigate(id)}>{label}</button>)}
-        <p>Ctrl+K · Palette<br />Alt+S · Veille<br />Échap · Fermer</p>
+        <p>Ctrl+K · Command Palette<br />Alt+S · Sanctuary Mode<br />Esc · Close</p>
         <div>
-          <p>Autonomie hors ligne · {online ? 'réseau présent' : 'hors ligne'}</p>
+          <p>Offline battery · {online ? 'online' : 'offline'}</p>
           {battery ? <>
-            <progress className="w-full accent-sky-400" aria-label="Niveau de batterie" max={100} value={Math.round(battery.level * 100)} />
-            <p className="text-sm">{Math.round(battery.level * 100)} % · {battery.charging ? 'en charge' : Number.isFinite(battery.seconds) ? `environ ${Math.floor(battery.seconds / 3600)} h ${Math.floor(battery.seconds % 3600 / 60)} min` : 'durée inconnue'}</p>
-          </> : <p className="text-sm text-zinc-400">Batterie indisponible dans ce navigateur.</p>}
+            <progress className="w-full accent-sky-400" aria-label="Battery level" max={100} value={Math.round(battery.level * 100)} />
+            <p className="text-sm">{Math.round(battery.level * 100)}% · {battery.charging ? 'charging' : Number.isFinite(battery.seconds) ? `about ${Math.floor(battery.seconds / 3600)} hr ${Math.floor(battery.seconds % 3600 / 60)} min` : 'time remaining unknown'}</p>
+          </> : <p className="text-sm text-zinc-400">Battery information is unavailable in this browser.</p>}
         </div>
       </aside>
     </div>}
     {palette && <div className="overlay palette-overlay" onClick={() => setPalette(false)}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Palette de commandes" onClick={(event) => event.stopPropagation()}>
-        <input autoFocus className="wiki-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une vue ou un concept…" onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            if (matchingPages[0]) navigate(matchingPages[0].id);
-            else if (showSleepAction) { setSleep((value) => !value); setPalette(false); }
-            else if (matchingConcepts[0]) openConcept(matchingConcepts[0].id);
-          }
-        }} />
-        <div className="max-h-96 overflow-auto">
-          {matchingPages.map((item) => <button className="drawer-link" key={item.id} onClick={() => navigate(item.id)}>{item.label}</button>)}
-          {showSleepAction && <button className="drawer-link" onClick={() => { setSleep((value) => !value); setPalette(false); }}>{sleepAction} · Alt+S</button>}
-          {matchingConcepts.map((concept) => <button className="drawer-link" key={concept.id} onClick={() => openConcept(concept.id)}>{concept.label}</button>)}
-          {!matchingPages.length && !matchingConcepts.length && !showSleepAction && <p>Aucun résultat.</p>}
+      <div className="palette" role="dialog" aria-modal="true" aria-label="Command Palette" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => {
+        const inInput = event.target instanceof HTMLInputElement;
+        const next = event.key === 'ArrowDown' || (!inInput && event.key === 'j');
+        const previous = event.key === 'ArrowUp' || (!inInput && event.key === 'k');
+        if ((next || previous) && results.length) {
+          event.preventDefault();
+          const index = (selectedResult + (next ? 1 : -1) + results.length) % results.length;
+          setActiveResult(index);
+          document.getElementById(`palette-result-${index}`)?.scrollIntoView({ block: 'nearest' });
+          if (!inInput) document.getElementById(`palette-result-${index}`)?.focus();
+        } else if (event.key === 'Enter' && inInput && results[selectedResult]) {
+          event.preventDefault();
+          results[selectedResult].run();
+        }
+      }}>
+        <input autoFocus className="wiki-input" role="combobox" aria-label="Search commands" aria-expanded="true" aria-controls="palette-results" aria-activedescendant={results.length ? `palette-result-${selectedResult}` : undefined} value={query} onChange={(event) => { setQuery(event.target.value); setActiveResult(0); }} placeholder="Search views, concepts, or commands..." />
+        <div id="palette-results" role="listbox" aria-label="Search results" className="max-h-96 overflow-auto">
+          {results.map((result, index) => <button id={`palette-result-${index}`} role="option" aria-selected={selectedResult === index} className="palette-result" key={result.key} onFocus={() => setActiveResult(index)} onMouseEnter={() => setActiveResult(index)} onClick={result.run}><span>{result.label}</span><span className="palette-badge">{result.category}</span></button>)}
+          {!results.length && <p className="p-3 text-sm text-zinc-400">No results found.</p>}
         </div>
+        <p className="px-2 pt-2 text-xs text-zinc-500">↑ ↓ to navigate · j/k on results · Enter to open · Esc to close</p>
       </div>
     </div>}
     <main className="p-4 space-y-4">
-      {sleep ? <div className="grid min-h-[65vh] place-items-center text-zinc-500">Sanctuaire en veille · Alt+S pour reprendre</div> : <>
+      {sleep ? <div className="grid min-h-[65vh] place-items-center text-zinc-500">Sanctuary Mode · Press Alt+S to resume</div> : <>
         {page === 'dashboard' && <><LearnToday onOpenArticle={(article) => {
           const found = wikiConcepts.find((concept) => concept.label.toLocaleLowerCase() === article.topic.toLocaleLowerCase() || concept.label.toLocaleLowerCase() === article.title.toLocaleLowerCase());
           if (found) openConcept(found.id);
@@ -120,7 +133,7 @@ export default function App() {
         {page === 'wiki' && <>{notice && <p role="status" className="text-sm text-amber-300">{notice}</p>}<KnowledgeWiki data={article ? { ...data, concepts: [...data.concepts, { id: `research:${article.id}`, label: article.title, description: article.snippet, confidence: NaN, brain: article.brain ?? -1, origin: 'Récolté Web' }] } : data} selected={selected} onSelect={setSelected} seeds={seeds} /><EditionStudio /></>}
         {page === 'research' && <><ResearchTable /><ReadyProposalsTable /><ProposalsTable /><ReflectionsTable /><NightReviewTable onOpenMorningReport={() => navigate('morning')} /></>}
         {page === 'exhalis' && <ExhalisPortal onBack={() => navigate('dashboard')} />}
-        {page === 'system' && <><UsbManagerPage onBack={() => navigate('dashboard')} /><button className="wiki-button" onClick={() => navigate('image')}>Exporter une image QEMU</button></>}
+        {page === 'system' && <><UsbManagerPage onBack={() => navigate('dashboard')} /><button className="wiki-button" onClick={() => navigate('image')}>Export QEMU Image</button></>}
         {page === 'morning' && <MorningReportPage onBack={() => navigate('research')} />}
         {page === 'image' && <KnowledgeImagePage onBack={() => navigate('system')} />}
       </>}

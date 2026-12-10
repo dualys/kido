@@ -36,18 +36,18 @@ export function useSeeds() {
         const result: { state?: string; message?: string; error?: string } = await response.json();
         if (response.ok && result.state === 'submitted') {
           await change((items) => items.filter((item) => item.id !== seed.id));
-          setNotice(`Graine « ${seed.topic} » confiée au moteur.`);
+          setNotice(`Seed "${seed.topic}" submitted to the engine.`);
         } else if (result.state === 'retryable') {
-          setNotice('Le moteur est occupé ; les graines seront réessayées.');
+          setNotice('The engine is busy; seeds will be retried.');
           break;
         } else {
           const error = result.message || result.error || `HTTP ${response.status}`;
           await change((items) => items.map((item) => item.id === seed.id ? { ...item, error } : item));
-          setNotice('Une graine nécessite une vérification avant toute nouvelle tentative.');
+          setNotice('A seed requires review before it can be retried.');
         }
       }
     } catch (error) {
-      setNotice(`Synchronisation des graines indisponible : ${error instanceof Error ? error.message : 'erreur inconnue'}`);
+      setNotice(`Seed synchronization unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
     } finally {
       syncing.current = false;
       if (resyncRequested.current) {
@@ -61,7 +61,7 @@ export function useSeeds() {
     let active = true;
     void get<Seed[]>(key).then((value) => {
       if (active) { setSeeds(value ?? []); setReady(true); void sync(); }
-    }).catch(() => { if (active) setNotice('Stockage local des graines indisponible.'); });
+    }).catch(() => { if (active) setNotice('Local seed storage is unavailable.'); });
     const timer = window.setInterval(() => void sync(), 30000);
     window.addEventListener('online', sync);
     return () => { active = false; clearInterval(timer); window.removeEventListener('online', sync); };
@@ -73,14 +73,14 @@ export function useSeeds() {
       void sync();
       return true;
     } catch {
-      setNotice('Impossible d’enregistrer la graine localement.');
+      setNotice('Could not save the seed locally.');
       return false;
     }
   }
 
   async function remove(id: string) {
     try { await change((items) => items.filter((item) => item.id !== id)); }
-    catch { setNotice('Impossible de supprimer la graine locale.'); }
+    catch { setNotice('Could not remove the local seed.'); }
   }
 
   return { seeds, notice, ready, add, remove };

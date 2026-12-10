@@ -81,7 +81,7 @@ export function useKnowledge() {
         cached = { ...empty, ...await get<Partial<Knowledge>>(cacheKey) };
         if (active) setData(cached);
       } catch {
-        if (active) setNotice('Cache hors ligne indisponible.');
+        if (active) setNotice('Offline cache is unavailable.');
       }
       const endpoints = ['/api/tree', '/api/reflections', '/api/lessons', '/api/hypotheses'] as const;
       const results = await Promise.allSettled(endpoints.map(async (url) => {
@@ -105,11 +105,11 @@ export function useKnowledge() {
       if (!active) return;
       setData(next);
       const failed = results.flatMap((result, index) => result.status === 'rejected' ? [endpoints[index]] : []);
-      setNotice(failed.length ? `Données en cache : ${failed.join(', ')} indisponible(s).` : '');
+      setNotice(failed.length ? `Using cached data: ${failed.join(', ')} unavailable.` : '');
       try {
         await set(cacheKey, next);
       } catch {
-        if (active) setNotice('Impossible d’enregistrer le cache hors ligne.');
+        if (active) setNotice('Could not save the offline cache.');
       }
     }
     void load();

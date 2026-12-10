@@ -74,7 +74,33 @@ export function KnowledgeConstellation({
   const [query, setQuery] = useState('');
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [expanded, setExpanded] = useState(false);
+  const [brainFilter, setBrainFilter] = useState('all');
 
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      if (event.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (event.key === 'Escape' && expanded) {
+        event.preventDefault();
+        setExpanded(false);
+        setBrainFilter('all');
+      } else if (!editing && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        if (expanded) setBrainFilter('all');
+        setExpanded((value) => !value);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previous; };
+  }, [expanded]);
 
   useEffect(() => {
     let active = true;
@@ -151,13 +177,17 @@ export function KnowledgeConstellation({
   }, [rawConcepts, rawEdges]);
 
   // Sélectionne automatiquement un soleil fondateur valide au premier chargement
+  const visibleConcepts = useMemo(() => brainFilter === 'all' ? allConcepts :
+    allConcepts.filter((concept) => concept.brains.includes(Number(brainFilter))), [allConcepts, brainFilter]);
   const currentConcept = useMemo(() => {
-    if (conceptMap.has(activeId)) return conceptMap.get(activeId)!;
+    const active = conceptMap.get(activeId);
+    if (active && visibleConcepts.includes(active)) return active;
     for (const seed of FOUNDATIONAL_SEEDS) {
-      if (conceptMap.has(seed)) return conceptMap.get(seed)!;
+      const concept = conceptMap.get(seed);
+      if (concept && visibleConcepts.includes(concept)) return concept;
     }
-    return allConcepts[0] ?? null;
-  }, [conceptMap, activeId, allConcepts]);
+    return visibleConcepts[0] ?? null;
+  }, [conceptMap, activeId, visibleConcepts]);
 
   // Satellites en orbite autour du concept actif (max 14 pour la clarté visuelle)
   const satellites: NeighborLink[] = useMemo(() => {
@@ -168,7 +198,7 @@ export function KnowledgeConstellation({
     const list: NeighborLink[] = [];
     for (const [targetId, meta] of links.entries()) {
       const target = conceptMap.get(targetId);
-      if (target) {
+      if (target && visibleConcepts.includes(target)) {
         list.push({
           concept: target,
           relation: meta.relation,
@@ -178,13 +208,13 @@ export function KnowledgeConstellation({
       }
     }
     return list.sort((a, b) => b.weight - a.weight).slice(0, 14);
-  }, [currentConcept, adjacency, conceptMap]);
+  }, [currentConcept, adjacency, conceptMap, visibleConcepts]);
 
   // Recherche instantanée parmi tous les concepts
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return allConcepts
+    return visibleConcepts
       .filter(
         (c) =>
           c.label.toLowerCase().includes(q) ||
@@ -192,7 +222,7 @@ export function KnowledgeConstellation({
           c.description.toLowerCase().includes(q)
       )
       .slice(0, 12);
-  }, [allConcepts, query]);
+  }, [visibleConcepts, query]);
 
   const navigateTo = (id: string) => {
     if (currentConcept && currentConcept.id !== id) {
@@ -211,20 +241,20 @@ export function KnowledgeConstellation({
   };
 
   return (
-    <section className="bg-[#12151C] border border-zinc-800/80 rounded-lg overflow-hidden shadow-xl">
+    <section aria-label="Knowledge Constellation" className={expanded ? 'constellation-fullscreen bg-[#090B0E]' : 'bg-[#12151C] border border-zinc-800/80 rounded-lg overflow-hidden shadow-xl'}>
       {/* Barre supérieure : Titre + Soleils rapides + Recherche */}
-      <div className="px-4 py-3 bg-[#161A23] border-b border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className={expanded ? 'constellation-hud' : 'px-4 py-3 bg-[#161A23] border-b border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3'}>
         <div className="flex flex-wrap items-center gap-2.5">
           <Network className="w-4 h-4 text-violet-400" />
           <h2 className="font-serif text-base font-semibold text-zinc-100">
             Knowledge Constellation
           </h2>
-          <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
+          {!expanded && <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
             {allConcepts.length} stars · {rawEdges.length} filaments
-          </span>
+          </span>}
           {/* Accès rapide aux Soleils fondateurs */}
-          <div className="hidden sm:flex items-center gap-1 ml-2">
-            {FOUNDATIONAL_SEEDS.filter((s) => conceptMap.has(s))
+          {!expanded && <div className="hidden sm:flex items-center gap-1 ml-2">
+            {FOUNDATIONAL_SEEDS.filter((s) => visibleConcepts.some((concept) => concept.id === s))
               .slice(0, 5)
               .map((seed) => {
                 const isSelected = currentConcept?.id === seed;
@@ -251,7 +281,7 @@ export function KnowledgeConstellation({
                   </button>
                 );
               })}
-          </div>
+          </div>}
         </div>
 
         {/* Barre de recherche avec menu flottant animé */}
@@ -261,6 +291,7 @@ export function KnowledgeConstellation({
             <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Search constellation"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Jump to any concept in the Tree..."
@@ -300,11 +331,16 @@ export function KnowledgeConstellation({
           </AnimatePresence>
         </div>
       
+          {expanded && <select aria-label="Filter constellation by brain" value={brainFilter} onChange={(event) => { setBrainFilter(event.target.value); setQuery(''); }}>
+            <option value="all">All brains</option>
+            {Array.from({ length: 8 }, (_, id) => <option key={id} value={id}>Brain {id.toString(2).padStart(3, '0')}</option>)}
+          </select>}
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
+            onClick={() => { setExpanded((v) => !v); if (expanded) setBrainFilter('all'); }}
             className="inline-flex items-center justify-center p-1.5 rounded-md text-xs bg-[#0B0D11] text-zinc-300 border border-zinc-800 hover:border-zinc-600 transition-colors cursor-pointer shrink-0"
-            title={expanded ? 'Compact height' : 'Expand constellation'}
+            aria-label={expanded ? 'Exit Full Screen' : 'Full Screen'}
+            title={expanded ? 'Exit Full Screen (Esc)' : 'Full Screen (F)'}
           >
             {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
@@ -316,11 +352,11 @@ export function KnowledgeConstellation({
 
         className={
           'grid grid-cols-1 lg:grid-cols-12 bg-[#090B0E] transition-all duration-200 ' +
-          (expanded ? 'min-h-[82vh]' : 'min-h-[540px]')
+          (expanded ? 'h-full' : 'min-h-[540px]')
         }
       >
         {/* Planétarium interactif */}
-        <div className="lg:col-span-8 relative overflow-hidden flex items-center justify-center p-6 min-h-[460px]">
+        <div className={(expanded ? 'lg:col-span-12 ' : 'lg:col-span-8 min-h-[460px] ') + 'relative overflow-hidden flex items-center justify-center p-6'}>
           <div
             className="pointer-events-none absolute inset-0 opacity-40"
             style={{
@@ -464,7 +500,7 @@ export function KnowledgeConstellation({
         </div>
 
         {/* Panneau latéral d'inspection éditorial */}
-        <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-zinc-800/80 bg-[#12151C] p-5 flex flex-col justify-between">
+        {!expanded && <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-zinc-800/80 bg-[#12151C] p-5 flex flex-col justify-between">
           {currentConcept && inspectorOpen ? (
             <motion.div
               key={'inspector-' + currentConcept.id}
@@ -566,7 +602,7 @@ export function KnowledgeConstellation({
               <span className="w-2 h-2 rounded-full bg-red-400" /> Tension
             </span>
           </div>
-        </div>
+        </div>}
       </div>
     </section>
   );

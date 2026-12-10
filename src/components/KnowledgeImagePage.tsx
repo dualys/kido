@@ -231,7 +231,7 @@ export function KnowledgeImagePage({ onBack }: { onBack: () => void }) {
             {job.status === 'error' && (
               <p role="alert" className="text-sm text-red-300">{job.error || error || 'Image generation failed.'}</p>
             )}
-            {job.expiresAt && <p className="text-xs text-zinc-500">Download expires at {new Date(job.expiresAt).toLocaleTimeString()}.</p>}
+            {job.expiresAt && <p className="text-xs text-zinc-500">Download expires at {new Date(job.expiresAt).toLocaleTimeString('en-US')}.</p>}
           </div>
         )}
       </section>

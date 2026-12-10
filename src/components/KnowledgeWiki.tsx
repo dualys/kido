@@ -24,7 +24,7 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
   useEffect(() => {
     void get<Draft[]>('kido-wiki-drafts').then((savedDrafts) => {
       setDrafts(savedDrafts ?? []);
-    }).catch(() => setMessage('Stockage local des brouillons indisponible.'));
+    }).catch(() => setMessage('Local draft storage is unavailable.'));
   }, []);
 
   const concepts = useMemo(() => getWikiConcepts(data), [data]);
@@ -48,9 +48,9 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
       setDrafts(next);
       setText('');
       setPassage('');
-      setMessage('Brouillon enregistré localement ; aucun envoi au moteur n’a été effectué.');
+      setMessage('Draft saved locally; it was not sent to the engine.');
     } catch {
-      setMessage('Impossible d’enregistrer le brouillon localement.');
+      setMessage('Could not save the draft locally.');
     }
   }
 
@@ -73,26 +73,26 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
   }
 
   return <section className="space-y-3">
-    <h1 className="text-xl font-semibold">Arche du Savoir</h1>
+    <h1 className="text-xl font-semibold">Knowledge Ark</h1>
     {message && <p role="status" className="text-amber-300 text-sm">{message}</p>}
     <div className="grid gap-3 lg:grid-cols-[minmax(12rem,1fr)_minmax(20rem,2fr)_minmax(12rem,1fr)]">
       <aside className="wiki-panel space-y-3">
-        <h2>Index &amp; Graines</h2>
-        <input aria-label="Rechercher un concept" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher..." className="wiki-input" />
-        <select aria-label="Origine" value={origin} onChange={(e) => setOrigin(e.target.value)}>
-          {['Tous', 'Famille', 'Récolté Web', 'Oracles de Rêve'].map((value) => <option key={value}>{value}</option>)}
+        <h2>Index &amp; Seeds</h2>
+        <input aria-label="Search concepts" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search..." className="wiki-input" />
+        <select aria-label="Origin" value={origin} onChange={(e) => setOrigin(e.target.value)}>
+          {[['Tous', 'All'], ['Famille', 'Family'], ['Récolté Web', 'Web Harvest'], ['Oracles de Rêve', 'Dream Oracles']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
-        {origin !== 'Tous' && <p className="text-xs text-zinc-400">Le service kj actuel ne fournit pas la provenance des concepts.</p>}
+        {origin !== 'Tous' && <p className="text-xs text-zinc-400">The current kj service does not provide concept origins.</p>}
         <ul className="max-h-80 overflow-auto">{filtered.slice(0, 200).map((concept) => <li key={concept.id}><button className="text-left text-sky-300 hover:underline" onClick={() => onSelect(concept.id)}>{concept.label}</button></li>)}</ul>
-        {filtered.length > 200 && <p className="text-xs text-zinc-400">200 / {filtered.length} concepts — affinez la recherche.</p>}
-        <h3>Graines en attente</h3>
+        {filtered.length > 200 && <p className="text-xs text-zinc-400">200 / {filtered.length} concepts — refine your search.</p>}
+        <h3>Pending Seeds</h3>
         <form onSubmit={(e) => { e.preventDefault(); const value = topic.trim(); if (value) void seeds.add(value).then((saved) => { if (saved) setTopic(''); }); }} className="flex gap-1">
-          <input aria-label="Nouvelle graine" maxLength={200} value={topic} onChange={(e) => setTopic(e.target.value)} className="wiki-input min-w-0" />
-          <button disabled={!seeds.ready} className="wiki-button">+</button>
+          <input aria-label="New seed" maxLength={200} value={topic} onChange={(e) => setTopic(e.target.value)} className="wiki-input min-w-0" />
+          <button aria-label="Add seed" disabled={!seeds.ready} className="wiki-button">+</button>
         </form>
-        <p className="text-xs text-zinc-400">Les graines sont transmises à klm lors du retour en ligne lorsque cette interface est ouverte.</p>
+        <p className="text-xs text-zinc-400">Seeds are sent to klm when online while this interface is open.</p>
         {seeds.notice && <p role="status" className="text-xs text-amber-300">{seeds.notice}</p>}
-        <ul>{seeds.seeds.map((seed) => <li key={seed.id} className="flex justify-between gap-2"><span>{seed.topic}{seed.error && <small className="block text-amber-300">{seed.error}</small>}</span><button aria-label={`Supprimer ${seed.topic}`} onClick={() => void seeds.remove(seed.id)}>×</button></li>)}</ul>
+        <ul>{seeds.seeds.map((seed) => <li key={seed.id} className="flex justify-between gap-2"><span>{seed.topic}{seed.error && <small className="block text-amber-300">{seed.error}</small>}</span><button aria-label={`Remove ${seed.topic}`} onClick={() => void seeds.remove(seed.id)}>×</button></li>)}</ul>
       </aside>
       <article className="wiki-panel space-y-4">
         {current ? <>
@@ -100,31 +100,31 @@ export function KnowledgeWiki({ data, selected, onSelect, seeds }: {
           <p className="whitespace-pre-wrap leading-relaxed" onMouseUp={(e) => {
             const selection = window.getSelection();
             if (selection && e.currentTarget.contains(selection.anchorNode) && e.currentTarget.contains(selection.focusNode)) setPassage(selection.toString().trim());
-          }}>{linkedText(current.description || 'Aucune synthèse disponible.')}</p>
+          }}>{linkedText(current.description || 'No summary available.')}</p>
           {passage && <div className="space-y-2 border-t border-zinc-700 pt-3">
             <blockquote className="text-zinc-400">{passage}</blockquote>
-            <select aria-label="Type de contribution" value={kind} onChange={(e) => setKind(e.target.value)}><option>Enseignement</option><option>Contradiction</option></select>
+            <select aria-label="Contribution type" value={kind} onChange={(e) => setKind(e.target.value)}><option value="Enseignement">Teaching</option><option value="Contradiction">Contradiction</option></select>
             <textarea aria-label="Contribution" className="wiki-input" value={text} onChange={(e) => setText(e.target.value)} />
-            <p className={characterCount >= 72 ? 'text-emerald-400' : 'text-amber-400'}>{characterCount} / 72 caractères minimum</p>
-            <button className="wiki-button" disabled={characterCount < 72} onClick={() => void saveDraft()}>Enregistrer le brouillon</button>
+            <p className={characterCount >= 72 ? 'text-emerald-400' : 'text-amber-400'}>{characterCount} / 72 characters minimum</p>
+            <button className="wiki-button" disabled={characterCount < 72} onClick={() => void saveDraft()}>Save draft</button>
           </div>}
-        </> : <p>Aucun concept disponible dans le cache ou l’API.</p>}
-        {data.lessons.length > 0 && <details><summary>Leçons locales ({data.lessons.length})</summary>{data.lessons.map((lesson) => <details key={lesson.name}><summary>{lesson.name}</summary><pre className="whitespace-pre-wrap break-words">{lesson.content}</pre></details>)}</details>}
-        {current && drafts.some((draft) => draft.concept === current.id) && <details><summary>Brouillons locaux</summary>{drafts.filter((draft) => draft.concept === current.id).map((draft, index) => <div key={index} className="border-t border-zinc-700 py-2"><strong>{draft.kind}</strong><blockquote className="text-zinc-400">{draft.passage}</blockquote><p className="whitespace-pre-wrap">{draft.text}</p></div>)}</details>}
+        </> : <p>No concepts available in the cache or API.</p>}
+        {data.lessons.length > 0 && <details><summary>Local lessons ({data.lessons.length})</summary>{data.lessons.map((lesson) => <details key={lesson.name}><summary>{lesson.name}</summary><pre className="whitespace-pre-wrap break-words">{lesson.content}</pre></details>)}</details>}
+        {current && drafts.some((draft) => draft.concept === current.id) && <details><summary>Local drafts</summary>{drafts.filter((draft) => draft.concept === current.id).map((draft, index) => <div key={index} className="border-t border-zinc-700 py-2"><strong>{draft.kind === 'Enseignement' ? 'Teaching' : draft.kind}</strong><blockquote className="text-zinc-400">{draft.passage}</blockquote><p className="whitespace-pre-wrap">{draft.text}</p></div>)}</details>}
       </article>
       <aside className="wiki-panel space-y-3">
-        <h2>Mémoire Vivante</h2>
-        <p>Confiance : {current && Number.isFinite(current.confidence) ? `${Math.round(current.confidence * 100)} %` : '—'}</p>
-        <p>Cerveaux : {[...new Set(brains)].map((brain) => `Brain ${brain}`).join(', ') || '—'}</p>
+        <h2>Living Memory</h2>
+        <p>Confidence: {current && Number.isFinite(current.confidence) ? `${Math.round(current.confidence * 100)}%` : '—'}</p>
+        <p>Brains: {[...new Set(brains)].map((brain) => `Brain ${brain}`).join(', ') || '—'}</p>
         <h3>Relations</h3>
         <ul>{links.map((edge, index) => {
           const target = concepts.find((concept) => concept.id === (edge.from === current?.id ? edge.to : edge.from));
-          const relation = edge.relation === 'GrowsFrom' ? edge.from === current?.id ? 'Parent' : 'Enfant' : edge.relation;
+          const relation = edge.relation === 'GrowsFrom' ? edge.from === current?.id ? 'Parent' : 'Child' : edge.relation;
           return target && <li key={index}><span className="text-zinc-400">{relation} : </span><button className="text-sky-300 underline" onClick={() => onSelect(target.id)}>{target.label}</button></li>;
         })}</ul>
-        <h3>Hypothèses liées</h3>
+        <h3>Related Hypotheses</h3>
         {linkedHypotheses.map((hypothesis) => <p key={hypothesis.id} className="text-sm text-zinc-300">{hypothesis.statement}</p>)}
-        <h3>Réflexions socratiques</h3>
+        <h3>Socratic Reflections</h3>
         {linkedReflections.map((reflection, index) => <p key={index} className="text-sm text-zinc-300">{reflection.maieutic_question}</p>)}
       </aside>
     </div>

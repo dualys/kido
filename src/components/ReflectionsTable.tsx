@@ -66,7 +66,7 @@ export function ReflectionsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Refle
 
   function formatDate(ts: number) {
     if (!ts) return '—';
-    return new Date(ts * 1000).toLocaleString('en-GB', {
+    return new Date(ts * 1000).toLocaleString('en-US', {
       day: '2-digit',
       month: '2-digit',
       hour: '2-digit',

@@ -14,6 +14,8 @@ interface HeaderStatus {
   brains?: BrainInfo[];
 }
 
+const seasonNames: Record<string, string> = { printemps: 'Spring', été: 'Summer', automne: 'Autumn', hiver: 'Winter' };
+
 export function BrainsBar() {
   const [status, setStatus] = useState<HeaderStatus>({});
   const [brains, setBrains] = useState<BrainInfo[]>([]);
@@ -46,14 +48,14 @@ export function BrainsBar() {
   }, []);
 
   return <header className="pulsar-header">
-    <span>Epoch {status.epoch ?? '—'}</span><span>Saison : {status.season ?? '—'}</span>
-    <div className="flex flex-wrap gap-3" aria-label="État des huit cerveaux">
+    <span>Epoch {status.epoch ?? '—'}</span><span>Season: {status.season ? (seasonNames[status.season.toLocaleLowerCase()] ?? status.season) : '—'}</span>
+    <div className="flex flex-wrap gap-3" aria-label="Status of eight brains">
       {Array.from({ length: 8 }, (_, id) => {
-        const phase = brains.find((brain) => brain.id === id)?.phase ?? 'Inconnu';
+        const phase = brains.find((brain) => brain.id === id)?.phase ?? 'Unknown';
         const color = /awake|active/i.test(phase) ? 'awake' : /dream|sleep|crystallization/i.test(phase) ? 'dream' : /drows/i.test(phase) ? 'drowsy' : '';
-        return <span key={id} title={`Brain ${id} : ${phase}${offline ? ' (dernière valeur)' : ''}`} className="flex items-center gap-1 text-xs"><i className={`pulsar ${color}`} />{id.toString(2).padStart(3, '0')}</span>;
+        return <span key={id} title={`Brain ${id}: ${phase}${offline ? ' (last known)' : ''}`} className="flex items-center gap-1 text-xs"><i className={`pulsar ${color}`} />{id.toString(2).padStart(3, '0')}</span>;
       })}
     </div>
-    {offline && <span className="text-amber-400 text-xs">API hors ligne</span>}
+    {offline && <span className="text-amber-400 text-xs">API offline</span>}
   </header>;
 }
