@@ -1,20 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import type { Proposal } from './ProposalsTable';
+import { TablePagination, TableToolbar } from './TableControls';
+import { useTableControls } from './useTableControls';
 
 interface ReadyProposalsTableProps {
   apiBaseUrl?: string;
 }
-
-const PAGE_SIZE = 25;
 
 export function ReadyProposalsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: ReadyProposalsTableProps) {
   const [proposals, setProposals] = useState<Proposal[]>(() => {
     const cached = localStorage.getItem('kog_last_proposals');
     return cached ? JSON.parse(cached) : [];
   });
-  const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -41,22 +39,21 @@ export function ReadyProposalsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Re
     };
   }, [apiBaseUrl]);
 
-  const readyList = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return proposals.filter((p) => {
-      const ready =
-        typeof p.can_validate === 'boolean'
-          ? p.can_validate
-          : p.current_timestamp - p.created_at >= 12 * 3600 && !p.has_contradiction;
-      if (!ready) return false;
-      if (!q) return true;
-      return p.statement.toLowerCase().includes(q) || String(p.id).includes(q);
-    });
-  }, [proposals, query]);
-
-  const totalPages = Math.max(1, Math.ceil(readyList.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const items = readyList.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const readyProposals = proposals.filter((proposal) =>
+    typeof proposal.can_validate === 'boolean'
+      ? proposal.can_validate
+      : proposal.current_timestamp - proposal.created_at >= 12 * 3600 && !proposal.has_contradiction,
+  );
+  const controls = useTableControls(
+    readyProposals,
+    (proposal) => [proposal.statement, proposal.id],
+    [
+      { key: 'status', label: 'Status', getValue: (proposal) => proposal.status ?? 'Ready' },
+      { key: 'brain', label: 'Brain', getValue: (proposal) => proposal.brain === undefined ? undefined : `Brain ${proposal.brain + 1}` },
+      { key: 'stage', label: 'Stage', getValue: (proposal) => proposal.stage },
+      { key: 'category', label: 'Category', getValue: (proposal) => proposal.category },
+    ],
+  );
 
   function formatAge(createdAt: number, now: number) {
     const hours = Math.max(0, Math.floor((now - createdAt) / 3600));
@@ -73,23 +70,19 @@ export function ReadyProposalsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Re
             Ready Proposals
           </h2>
           <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/60 text-emerald-300">
-            {readyList.length}
+            {controls.filteredItems.length}
           </span>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Filter ready proposals..."
-            className="w-full bg-[#0B0D11] border border-zinc-800 rounded-md pl-8 pr-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
-          />
-        </div>
+        <TableToolbar
+          query={controls.query}
+          onQueryChange={controls.setQuery}
+          filters={controls.filterControls}
+          pageSize={controls.pageSize}
+          onPageSizeChange={controls.setPageSize}
+          onPageSizeStep={controls.stepPageSize}
+          searchPlaceholder="Filter ready proposals..."
+        />
       </div>
 
       <div className="overflow-x-auto">
@@ -104,14 +97,14 @@ export function ReadyProposalsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Re
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-800/50">
-            {items.length === 0 ? (
+            {controls.pageItems.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-6 text-center text-zinc-500">
                   No ready proposals found.
                 </td>
               </tr>
             ) : (
-              items.map((p) => (
+              controls.pageItems.map((p) => (
                 <tr key={p.id} className="hover:bg-zinc-900/50 transition-colors">
                   <td className="py-2 px-2 font-mono text-emerald-400/80">{p.id}</td>
                   <td className="py-2 px-2 text-zinc-200 max-w-xl truncate" title={p.statement}>
@@ -133,29 +126,7 @@ export function ReadyProposalsTable({ apiBaseUrl = 'http://127.0.0.1:7789' }: Re
         </table>
       </div>
 
-      <div className="flex items-center justify-between pt-2 border-t border-zinc-800/60 text-xs text-zinc-400">
-        <span className="font-mono text-[11px]">
-          Page {safePage} / {totalPages}
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={safePage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="p-1 rounded border border-zinc-800 bg-[#0B0D11] hover:border-zinc-700 disabled:opacity-30"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            disabled={safePage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="p-1 rounded border border-zinc-800 bg-[#0B0D11] hover:border-zinc-700 disabled:opacity-30"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <TablePagination page={controls.page} totalPages={controls.totalPages} onPageChange={controls.setPage} />
     </section>
   );
 }

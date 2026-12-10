@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Moon, Search, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
+import { TablePagination, TableToolbar } from './TableControls';
+import { useTableControls } from './useTableControls';
 
 interface HypothesisReview {
   statement: string;
@@ -8,12 +10,16 @@ interface HypothesisReview {
   questions: string[];
   contradictions: string[];
   wikipedia?: { source: string; excerpt: string } | null;
+  brain?: number;
+  stage?: string;
 }
 
 interface ConceptReview {
   label: string;
   question: string;
   contradictions: string[];
+  brain?: number;
+  stage?: string;
 }
 
 type NightItem =
@@ -25,8 +31,6 @@ interface NightReviewTableProps {
   onOpenMorningReport: () => void;
 }
 
-const PAGE_SIZE = 25;
-
 export function NightReviewTable({
   apiBaseUrl = 'http://127.0.0.1:7789',
   onOpenMorningReport,
@@ -35,8 +39,6 @@ export function NightReviewTable({
     const cached = localStorage.getItem('kog_last_night_v2');
     return cached ? JSON.parse(cached) : [];
   });
-  const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -62,33 +64,18 @@ export function NightReviewTable({
     };
   }, [apiBaseUrl]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((item) => {
-      if (!item?.value) return false;
-      if (item.kind === 'Hypothesis') {
-        const v = item.value;
-        return (
-          v.statement.toLowerCase().includes(q) ||
-          v.questions.some((s) => s.toLowerCase().includes(q)) ||
-          v.contradictions.some((s) => s.toLowerCase().includes(q)) ||
-          (v.wikipedia?.excerpt.toLowerCase().includes(q) ?? false)
-        );
-      } else {
-        const v = item.value;
-        return (
-          v.label.toLowerCase().includes(q) ||
-          v.question.toLowerCase().includes(q) ||
-          v.contradictions.some((s) => s.toLowerCase().includes(q))
-        );
-      }
-    });
-  }, [items, query]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const controls = useTableControls(
+    items,
+    (item) => item.kind === 'Hypothesis'
+      ? [item.value.statement, ...item.value.questions, ...item.value.contradictions, item.value.wikipedia?.excerpt]
+      : [item.value.label, item.value.question, ...item.value.contradictions],
+    [
+      { key: 'status', label: 'Status', getValue: (item) => item.value.contradictions.length > 0 ? 'Flagged' : 'Clear' },
+      { key: 'brain', label: 'Brain', getValue: (item) => item.value.brain === undefined ? undefined : `Brain ${item.value.brain + 1}` },
+      { key: 'stage', label: 'Stage', getValue: (item) => item.value.stage },
+      { key: 'category', label: 'Category', getValue: (item) => item.kind },
+    ],
+  );
 
   return (
     <section className="bg-[#12151C] border border-zinc-800/80 rounded-lg p-4 space-y-3">
@@ -97,25 +84,20 @@ export function NightReviewTable({
           <Moon className="w-4 h-4 text-indigo-400" />
           <h2 className="font-serif text-base font-semibold text-zinc-100">Night Review</h2>
           <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
-            {filtered.length}
+            {controls.filteredItems.length}
           </span>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search night review..."
-              className="w-full bg-[#0B0D11] border border-zinc-800 rounded-md pl-8 pr-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
-            />
-          </div>
-
+          <TableToolbar
+            query={controls.query}
+            onQueryChange={controls.setQuery}
+            filters={controls.filterControls}
+            pageSize={controls.pageSize}
+            onPageSizeChange={controls.setPageSize}
+            onPageSizeStep={controls.stepPageSize}
+            searchPlaceholder="Search night review..."
+          />
           <button
             type="button"
             onClick={onOpenMorningReport}
@@ -138,14 +120,14 @@ export function NightReviewTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-800/50">
-            {pageItems.length === 0 ? (
+            {controls.pageItems.length === 0 ? (
               <tr>
                 <td colSpan={4} className="py-6 text-center text-zinc-500">
                   No night review entries found.
                 </td>
               </tr>
             ) : (
-              pageItems.map((item, idx) => {
+              controls.pageItems.map((item, idx) => {
                 if (!item?.value) return null;
                 const isHyp = item.kind === 'Hypothesis';
                 const title = isHyp ? item.value.statement : item.value.label;
@@ -182,29 +164,7 @@ export function NightReviewTable({
         </table>
       </div>
 
-      <div className="flex items-center justify-between pt-2 border-t border-zinc-800/60 text-xs text-zinc-400">
-        <span className="font-mono text-[11px]">
-          Page {safePage} / {totalPages}
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={safePage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="p-1 rounded border border-zinc-800 bg-[#0B0D11] hover:border-zinc-700 disabled:opacity-30"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            disabled={safePage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="p-1 rounded border border-zinc-800 bg-[#0B0D11] hover:border-zinc-700 disabled:opacity-30"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <TablePagination page={controls.page} totalPages={controls.totalPages} onPageChange={controls.setPage} />
     </section>
   );
 }

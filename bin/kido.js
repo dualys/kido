@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import pc from 'picocolors';
+import { handleLocalToolsRequest, stopLocalTools } from './local-tools.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../dist');
@@ -169,6 +170,7 @@ async function shutdown() {
   }
 
   await stopKj();
+  stopLocalTools();
   process.exit(0);
 }
 
@@ -192,7 +194,9 @@ if (apiReady) {
 }
 
 // 2. Serveur HTTP statique
-server = http.createServer((req, res) => {
+server = http.createServer(async (req, res) => {
+  if (await handleLocalToolsRequest(req, res)) return;
+
   const rawPath = (req.url || '/').split('?')[0];
   const safeSuffix = path.normalize(rawPath).replace(/^(\.\.(\/|\\|$))+/, '');
   let filePath = path.join(distDir, safeSuffix === '/' ? 'index.html' : safeSuffix);

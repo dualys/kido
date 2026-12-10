@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BookOpen, ExternalLink } from 'lucide-react';
 import { API_BASE_URL } from '../config';
+import { TablePagination, TableToolbar } from './TableControls';
+import { useTableControls } from './useTableControls';
 export interface ResearchItem {
   id: string;
   topic: string;
@@ -10,6 +12,9 @@ export interface ResearchItem {
   snippet: string;
   imported: boolean;
   timestamp: number;
+  brain?: number;
+  stage?: string;
+  category?: string;
 }
 
 interface ResearchPayload {
@@ -23,8 +28,6 @@ interface ResearchTableProps {
   apiBaseUrl?: string;
 }
 
-const PAGE_SIZE = 25;
-
 export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps) {
   const [data, setData] = useState<ResearchPayload>(() => {
     const cached = localStorage.getItem('kog_last_research_v2');
@@ -32,8 +35,6 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
       ? JSON.parse(cached)
       : { pending_count: 0, visited_count: 0, next_topic_index: 0, items: [] };
   });
-  const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let active = true;
@@ -60,21 +61,16 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
     };
   }, [apiBaseUrl]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return data.items;
-    return data.items.filter(
-      (r) =>
-        r.title.toLowerCase().includes(q) ||
-        r.topic.toLowerCase().includes(q) ||
-        r.snippet.toLowerCase().includes(q) ||
-        r.domain.toLowerCase().includes(q)
-    );
-  }, [data.items, query]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const controls = useTableControls(
+    data.items,
+    (item) => [item.title, item.topic, item.snippet, item.domain],
+    [
+      { key: 'status', label: 'Status', getValue: (item) => item.imported ? 'Woven' : 'Pending' },
+      { key: 'brain', label: 'Brain', getValue: (item) => item.brain === undefined ? undefined : `Brain ${item.brain + 1}` },
+      { key: 'stage', label: 'Stage', getValue: (item) => item.stage },
+      { key: 'category', label: 'Category', getValue: (item) => item.category ?? item.domain },
+    ],
+  );
 
   function formatDate(ts: number) {
     if (!ts) return '—';
@@ -96,7 +92,7 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
             Latest Research
           </h2>
           <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
-            {filtered.length}
+            {controls.filteredItems.length}
           </span>
           <span
             className="text-[11px] font-mono px-2 py-0.5 rounded bg-sky-950/60 border border-sky-800/60 text-sky-300"
@@ -112,22 +108,17 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
           </span>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search research..."
-            className="w-full bg-[#0B0D11] border border-zinc-800 rounded-md pl-8 pr-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-600"
-          />
-        </div>
+        <TableToolbar
+          query={controls.query}
+          onQueryChange={controls.setQuery}
+          filters={controls.filterControls}
+          pageSize={controls.pageSize}
+          onPageSizeChange={controls.setPageSize}
+          onPageSizeStep={controls.stepPageSize}
+          searchPlaceholder="Search research..."
+        />
       </div>
 
-      {/* Table (25 entries per page) */}
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
@@ -140,14 +131,14 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-800/50">
-            {pageItems.length === 0 ? (
+            {controls.pageItems.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-6 text-center text-zinc-500">
                   No research observations found.
                 </td>
               </tr>
             ) : (
-              pageItems.map((item) => (
+              controls.pageItems.map((item) => (
                 <tr key={item.id} className="hover:bg-zinc-900/50 transition-colors">
                   <td className="py-2 px-2 font-mono text-sky-300/90 whitespace-nowrap">
                     {item.topic}
@@ -191,30 +182,7 @@ export function ResearchTable({ apiBaseUrl = API_BASE_URL }: ResearchTableProps)
         </table>
       </div>
 
-      {/* Pagination */}
-      <div className="flex items-center justify-between pt-2 border-t border-zinc-800/60 text-xs text-zinc-400">
-        <span className="font-mono text-[11px]">
-          Page {safePage} / {totalPages}
-        </span>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={safePage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="p-1 rounded border border-zinc-800 bg-[#0B0D11] hover:border-zinc-700 disabled:opacity-30"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            disabled={safePage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="p-1 rounded border border-zinc-800 bg-[#0B0D11] hover:border-zinc-700 disabled:opacity-30"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <TablePagination page={controls.page} totalPages={controls.totalPages} onPageChange={controls.setPage} />
     </section>
   );
 }
