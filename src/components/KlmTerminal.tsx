@@ -69,7 +69,7 @@ try {
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
     const syncSize = () => {
-    if (!fitAddonRef.current || !termRef.current) return;
+    if (!fitAddonRef.current || !termRef.current || !containerRef.current?.clientWidth || !containerRef.current.clientHeight) return;
       fitAddonRef.current.fit();
 
       if (ws.readyState === WebSocket.OPEN) {
@@ -202,6 +202,16 @@ try {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2 p-2" aria-label="Commandes rapides">
+        {['status', 'dream', 'nap', 'meditate', 'council', 'compact'].map((command) => (
+          <button key={command} className="wiki-button" disabled={!connected} onClick={() => {
+            if (wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send(JSON.stringify({ type: 'input', data: `${command}\r` }));
+              termRef.current?.focus();
+            }
+          }}>{command}</button>
+        ))}
+      </div>
       <div className="px-3 py-2.5 bg-[#090B0E] overflow-hidden">
         <div
           ref={containerRef}

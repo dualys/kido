@@ -22,7 +22,7 @@ function safeArticleUrl(value: string) {
   }
 }
 
-export function LearnToday() {
+export function LearnToday({ onOpenArticle }: { onOpenArticle: (article: ResearchItem) => void }) {
   const [articles, setArticles] = useState<ResearchItem[]>(readCachedArticles);
 
   useEffect(() => {
@@ -79,7 +79,7 @@ export function LearnToday() {
                     {article.topic || article.domain || 'Research'}
                   </p>
                   <h3 className="line-clamp-2 text-sm font-medium text-zinc-100" title={article.title}>
-                    {article.title}
+                    <button className="text-left hover:underline" onClick={() => onOpenArticle(article)}>{article.title}</button>
                   </h3>
                   <p className="line-clamp-3 text-xs leading-relaxed text-zinc-400">
                     {article.snippet || 'Open the source article to read more.'}

@@ -23,12 +23,14 @@ export function UsbManagerPage({ onBack }: { onBack: () => void }) {
   const [busyDevice, setBusyDevice] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [warning, setWarning] = useState('');
 
   const refresh = useCallback(async () => {
     const response = await fetch(`${LOCAL_TOOLS_BASE_URL}/system/usb`);
     if (!response.ok) throw new Error(await responseError(response));
-    const body: { devices: UsbDevice[] } = await response.json();
+    const body: { devices: UsbDevice[]; warning?: string } = await response.json();
     setDevices(body.devices);
+    setWarning(body.warning ?? '');
   }, []);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export function UsbManagerPage({ onBack }: { onBack: () => void }) {
       setError('Device name did not match. No changes were made.');
       return;
     }
-    if (!window.confirm(`Final confirmation: erase ${device.path} and format it as ${filesystemByDevice[device.path] || 'ext4'}?`)) return;
+    if (!window.confirm(`Final confirmation: erase ${device.path} and format it as ${filesystemByDevice[device.path] || 'exFAT'}?`)) return;
 
     setBusyDevice(device.path);
     setError('');
@@ -61,7 +63,7 @@ export function UsbManagerPage({ onBack }: { onBack: () => void }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           device: device.path,
-          filesystem: filesystemByDevice[device.path] || 'ext4',
+          filesystem: filesystemByDevice[device.path] || 'exFAT',
           confirmationName: typed,
           confirmErase: true,
         }),
@@ -82,7 +84,7 @@ export function UsbManagerPage({ onBack }: { onBack: () => void }) {
         <div>
           <h1 className="text-xl font-semibold text-zinc-100">USB device management</h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Only removable USB partitions reported by Linux lsblk are shown. Formatting is destructive and never uses sudo.
+            Only detected removable USB partitions are shown. Formatting is destructive and never uses sudo.
           </p>
         </div>
         <div className="flex gap-2">
@@ -105,6 +107,7 @@ export function UsbManagerPage({ onBack }: { onBack: () => void }) {
         <p>Before formatting, Kido asks for confirmation, the exact device name, and a final confirmation. The server independently rechecks that the partition is on an eligible removable device.</p>
       </div>
       {error && <p role="alert" className="rounded-md border border-red-800 bg-red-950/50 p-3 text-sm text-red-200">{error}</p>}
+      {warning && <p role="status" className="rounded-md border border-amber-800 bg-amber-950/50 p-3 text-sm text-amber-200">{warning}</p>}
       {message && <p role="status" className="rounded-md border border-emerald-800 bg-emerald-950/50 p-3 text-sm text-emerald-200">{message}</p>}
 
       <section className="overflow-hidden rounded-lg border border-zinc-800 bg-[#12151C]">
@@ -122,24 +125,24 @@ export function UsbManagerPage({ onBack }: { onBack: () => void }) {
                   <div className="min-w-0">
                     <p className="font-mono text-sm text-zinc-100">{device.name} <span className="text-zinc-500">({device.path})</span></p>
                     <p className="mt-1 text-xs text-zinc-400">
-                      Disk {device.parent} · {device.size} · {device.filesystem || 'unknown filesystem'} · {device.mountpoints.join(', ') || 'not mounted'}
+                      Disk {device.parent} · {Number.isFinite(Number(device.size)) ? `${(Number(device.size) / 1024 ** 3).toFixed(1)} GiB` : device.size} · {device.filesystem || 'unknown filesystem'} · {device.mountpoints.join(', ') || 'not mounted'}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
-                    value={filesystemByDevice[device.path] || 'ext4'}
+                    value={filesystemByDevice[device.path] || 'exFAT'}
                     onChange={(event) => setFilesystemByDevice((current) => ({ ...current, [device.path]: event.target.value }))}
                     aria-label={`Filesystem for ${device.path}`}
                     className="text-sm"
                   >
-                    <option value="ext4">ext4</option>
                     <option value="exFAT">exFAT</option>
                     <option value="FAT32">FAT32</option>
+                    <option value="ext4">ext4</option>
                   </select>
                   <button
                     type="button"
-                    disabled={Boolean(busyDevice)}
+                    disabled={Boolean(busyDevice) || !device.canFormat}
                     onClick={() => void format(device)}
                     className="rounded border border-red-800 bg-red-950/50 px-3 py-2 text-sm text-red-200 hover:bg-red-900/60 disabled:opacity-50"
                   >

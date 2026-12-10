@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, HardDrive, LoaderCircle } from 'lucide-react';
 import { LOCAL_TOOLS_BASE_URL } from '../config';
+import { ReleasesManager } from './ReleasesManager';
 
 interface RawConcept {
   id: string;
@@ -159,7 +160,7 @@ export function KnowledgeImagePage({ onBack }: { onBack: () => void }) {
       <div className="flex items-start gap-2 rounded-md border border-sky-900/70 bg-sky-950/30 p-3 text-sm text-sky-100">
         <HardDrive className="mt-0.5 h-4 w-4 shrink-0" />
         <p>
-          The result is a standalone ext4 <code className="font-mono">.img</code> data disk you can attach to a QEMU VM; it is not a bootable operating-system image. Generation requires <code className="font-mono">qemu-img</code> and <code className="font-mono">mkfs.ext4</code> on this host.
+          The result is a standalone FAT32 <code className="font-mono">.img</code> data disk you can attach to a QEMU VM; it is not a bootable operating-system image. Generation requires <code className="font-mono">qemu-img</code> and <code className="font-mono">mtools</code> on this host.
         </p>
       </div>
 
@@ -234,6 +235,7 @@ export function KnowledgeImagePage({ onBack }: { onBack: () => void }) {
           </div>
         )}
       </section>
+      <ReleasesManager jobId={job?.status === 'ready' ? job.id : undefined} />
     </section>
   );
 }

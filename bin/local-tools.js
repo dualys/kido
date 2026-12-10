@@ -1,13 +1,18 @@
 import { spawn } from 'node:child_process';
-import { createReadStream } from 'node:fs';
+import { constants, createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
+import { parseFreeBsdUsb } from './freebsd-usb.js';
 
 const DATA_DIR = path.join(os.homedir(), '.kido', 'local-tools');
 const FILES_DIR = path.join(DATA_DIR, 'exhalis');
 const EXPORTS_DIR = path.join(DATA_DIR, 'exports');
+const RELEASES_DIR = path.join(DATA_DIR, 'releases');
+const SEEDS_DIR = path.join(DATA_DIR, 'seeds');
+const RELEASES_MANIFEST = path.join(RELEASES_DIR, 'manifest.json');
 const WHITELIST_FILE = path.join(DATA_DIR, 'exhalis-whitelist.json');
 const ALLOWED_EXTENSIONS = new Set(['.txt', '.md', '.pdf', '.json', '.csv']);
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -15,6 +20,7 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_UPLOAD_JSON_BYTES = Math.ceil(MAX_UPLOAD_BYTES / 3) * 4 + 1024 * 1024;
 const MAX_EXPORT_BYTES = 12 * 1024 * 1024;
 const MAX_EXPORT_MIB = 4096;
+const LESSONS_DIR = path.join(process.env.KOGNITARA_PATH || '/mnt/kognitara', 'lessons');
 const LOCAL_SERVER_PORT = Number(process.env.PORT) || 9987;
 const ALLOWED_ORIGINS = new Set([
   `http://localhost:${LOCAL_SERVER_PORT}`,
@@ -25,6 +31,8 @@ const ALLOWED_ORIGINS = new Set([
 const activeProcesses = new Set();
 const activeFormats = new Set();
 const exportJobs = new Map();
+let releaseOperation = false;
+let usbOperation = false;
 
 function requestError(message, statusCode = 400) {
   const error = new Error(message);
@@ -212,7 +220,34 @@ async function findStoredFile(entry) {
   return realFile;
 }
 
-function runCommand(command, args, timeoutMs = 10000) {
+async function listLessons() {
+  let entries;
+  try {
+    entries = await fs.readdir(LESSONS_DIR, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const lessons = [];
+  let totalBytes = 0;
+  for (const entry of entries) {
+    if (!entry.isFile() || entry.name.startsWith('.') || !['.kog', '.kogbook'].includes(path.extname(entry.name).toLowerCase())) continue;
+    if (lessons.length >= 1000) throw requestError('The lessons directory contains more than 1000 supported files.', 413);
+    const handle = await fs.open(path.join(LESSONS_DIR, entry.name), constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > 1024 * 1024) throw requestError(`Lesson ${entry.name} is not a regular file or exceeds 1 MiB.`, 413);
+      totalBytes += stat.size;
+      if (totalBytes > MAX_EXPORT_BYTES) throw requestError('Lessons exceed the 12 MiB total limit.', 413);
+      lessons.push({ name: entry.name, content: await handle.readFile('utf8') });
+    } finally {
+      await handle.close();
+    }
+  }
+  return lessons;
+}
+
+function runCommand(command, args, timeoutMs = 10000, includeStderr = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
     activeProcesses.add(child);
@@ -241,10 +276,75 @@ function runCommand(command, args, timeoutMs = 10000) {
     });
     child.once('error', (error) => finish(requestError(`${command} could not start: ${error.message}`, 500)));
     child.once('close', (code) => {
-      if (code === 0) finish(null, stdout);
+      if (code === 0) finish(null, includeStderr ? { stdout, stderr } : stdout);
       else finish(requestError(`${command} failed (${code ?? 'no exit code'}): ${stderr.trim() || 'no diagnostic output'}`, 500));
     });
   });
+}
+
+async function saveSeedRecord(file, record) {
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temp, JSON.stringify(record), { mode: 0o600, flag: 'wx' });
+    await fs.rename(temp, file);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
+
+async function submitSeed(body) {
+  requireObject(body);
+  const { id } = body;
+  const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    throw requestError('Invalid seed identifier.');
+  }
+  if (!topic || topic.length > 200 || containsControlCharacter(topic)) throw requestError('Seed topic must be between 1 and 200 characters without control characters.');
+  await fs.mkdir(SEEDS_DIR, { recursive: true, mode: 0o700 });
+  const file = path.join(SEEDS_DIR, `${id.toLowerCase()}.json`);
+  const running = { id, topic, state: 'running', message: 'Study command is running.' };
+  try {
+    await fs.writeFile(file, JSON.stringify(running), { mode: 0o600, flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const previous = JSON.parse(await fs.readFile(file, 'utf8'));
+    if (previous.topic !== topic) throw requestError('Seed identifier already belongs to another topic.', 409);
+    if (previous.state === 'submitted') return previous;
+    if (previous.state !== 'retryable') throw requestError('This seed may already have been processed; inspect the local seed record before retrying.', 409);
+    // Atomically claim a retry without allowing two browser tabs to run it.
+    const lock = `${file}.lock`;
+    let handle;
+    try {
+      handle = await fs.open(lock, 'wx', 0o600);
+    } catch (lockError) {
+      if (lockError.code === 'EEXIST') throw requestError('This seed is already being submitted.', 409);
+      throw lockError;
+    }
+    try {
+      const current = JSON.parse(await fs.readFile(file, 'utf8'));
+      if (current.state !== 'retryable') throw requestError('This seed is already being submitted.', 409);
+      await saveSeedRecord(file, running);
+    } finally {
+      await handle.close();
+      await fs.rm(lock, { force: true });
+    }
+  }
+  let record;
+  try {
+    const result = await runCommand(process.env.KLM_BIN || 'klm', ['study', '--', topic], 120000, true);
+    const acceptedAt = result.stderr.lastIndexOf(`Study focus '${topic}' memorized`);
+    const savedAt = result.stderr.lastIndexOf('Kōgnitara added to the registry!');
+    if (acceptedAt < 0 || savedAt < acceptedAt) {
+      record = { id, topic, state: 'uncertain', message: 'The CLI did not confirm both the study and registry write. Inspect the engine before retrying.' };
+    } else {
+      record = { id, topic, state: 'submitted', message: 'Study topic queued in Kōgnitara.' };
+    }
+  } catch (error) {
+    const locked = error.message.includes('KLM memory is already in use');
+    record = { id, topic, state: locked ? 'retryable' : 'uncertain', message: error.message };
+  }
+  await saveSeedRecord(file, record);
+  return record;
 }
 
 function listMounts(node) {
@@ -276,26 +376,65 @@ function collectPartitions(node, parentDisk, result) {
   for (const child of node.children ?? []) collectPartitions(child, parentDisk, result);
 }
 
-async function getUsbDevices() {
+function collectMounts(node) {
+  return [...listMounts(node), ...(node.children ?? []).flatMap(collectMounts)];
+}
+
+function containsSwap(node) {
+  return String(node.fstype ?? '').toLowerCase() === 'swap' || (node.children ?? []).some(containsSwap);
+}
+
+async function getUsbTopology() {
+  if (process.platform === 'freebsd') {
+    const [cam, disks, parts, mounts] = await Promise.all([
+      runCommand('camcontrol', ['devlist', '-v'], 8000),
+      runCommand('geom', ['disk', 'list'], 8000),
+      runCommand('geom', ['part', 'list'], 8000),
+      runCommand('mount', ['-p'], 8000),
+    ]);
+    return parseFreeBsdUsb(cam, disks, parts, mounts);
+  }
+  if (process.platform !== 'linux') throw requestError(`USB discovery is not supported on ${process.platform}.`, 501);
   const output = await runCommand('lsblk', [
-    '-J', '-o', 'NAME,PATH,SIZE,TYPE,RM,TRAN,MOUNTPOINTS,FSTYPE,MAJ:MIN',
+    '-J', '-b', '-o', 'NAME,PATH,SIZE,TYPE,RM,TRAN,MOUNTPOINTS,FSTYPE,MAJ:MIN,SERIAL',
   ], 8000);
   const data = JSON.parse(output);
   const devices = [];
+  const disks = [];
+  const rootVerified = (data.blockdevices ?? []).some((disk) => collectMounts(disk).includes('/'));
   for (const disk of data.blockdevices ?? []) {
-    const removable = Number(disk.rm) === 1 || String(disk.tran ?? '').toLowerCase() === 'usb';
-    if (!removable || disk.type !== 'disk' || hasRootMount(disk)) continue;
+    const removable = String(disk.tran ?? '').toLowerCase() === 'usb';
+    if (!removable || disk.type !== 'disk' || !/^sd[a-z]+$/.test(disk.name) || disk.path !== `/dev/${disk.name}` || hasRootMount(disk) || containsSwap(disk)) continue;
     collectPartitions(disk, disk, devices);
+    if (rootVerified && String(disk.tran ?? '').toLowerCase() === 'usb') {
+      disks.push({ name: disk.name, path: disk.path, size: Number(disk.size), majorMinor: disk['maj:min'] || '', serial: disk.serial || '', mountpoints: collectMounts(disk), canFlash: Boolean(disk.serial) });
+    }
   }
-  return devices;
+  if (!rootVerified) for (const device of devices) device.canFormat = false;
+  return { devices, disks };
+}
+
+async function getUsbDevices() {
+  return (await getUsbTopology()).devices;
+}
+
+async function withUsbLock(action) {
+  if (usbOperation) throw requestError('Another USB operation is running.', 409);
+  usbOperation = true;
+  try { return await action(); } finally { usbOperation = false; }
 }
 
 async function formatUsb(body) {
+  return withUsbLock(() => formatUsbUnlocked(body));
+}
+
+async function formatUsbUnlocked(body) {
   requireObject(body);
   const { device, filesystem, confirmationName, confirmErase } = body;
   if (typeof device !== 'string' || !/^\/dev\/[A-Za-z0-9._+-]+$/.test(device)) {
     throw requestError('Invalid device path.');
   }
+
   if (!['ext4', 'exFAT', 'FAT32'].includes(filesystem)) throw requestError('Unsupported filesystem.');
   const deviceName = path.basename(device);
   if (confirmationName !== deviceName || confirmErase !== true) {
@@ -333,6 +472,67 @@ async function formatUsb(body) {
   }
 }
 
+function linuxDeviceNumber(value) {
+  const number = BigInt(value);
+  const major = ((number >> 8n) & 0xfffn) | ((number >> 32n) & 0xfffff000n);
+  const minor = (number & 0xffn) | ((number >> 12n) & 0xffffff00n);
+  return `${major}:${minor}`;
+}
+
+async function flashUsb(body) {
+  requireObject(body);
+  const { device, confirmationName, confirmationAgain, confirmErase } = body;
+  const name = releaseName(body.image);
+  if (typeof device !== 'string' || !/^\/dev\/sd[a-z]+$/.test(device)) throw requestError('Select a detected USB disk.');
+  if (confirmationName !== path.basename(device) || confirmationAgain !== path.basename(device) || confirmErase !== true) {
+    throw requestError('Type the exact disk name twice and confirm data loss.');
+  }
+  return withUsbLock(() => withReleaseLock(async () => {
+    const releases = await loadReleases();
+    if (!releases.some((entry) => entry.name === name)) throw requestError('Release not found.', 404);
+    const image = await fs.open(path.join(RELEASES_DIR, name), constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      const imageStat = await image.stat();
+      if (!imageStat.isFile() || imageStat.size === 0) throw requestError('Invalid release image.', 409);
+      const target = (await getUsbTopology()).disks.find((disk) => disk.path === device);
+      if (!target || !target.majorMinor || !target.serial || target.size < imageStat.size) {
+        throw requestError('Disk is not eligible, has no serial number, or is smaller than the image.', 409);
+      }
+      for (const mountpoint of target.mountpoints) {
+        if (!path.isAbsolute(mountpoint) || mountpoint === '/') throw requestError('Refusing to unmount a system or invalid mount point.', 409);
+        await runCommand('umount', [mountpoint], 15000);
+      }
+      const refreshed = (await getUsbTopology()).disks.find((disk) => disk.path === device);
+      if (!refreshed || refreshed.majorMinor !== target.majorMinor || refreshed.serial !== target.serial || refreshed.size !== target.size || refreshed.mountpoints.length) {
+        throw requestError('The disk changed or remains mounted; flash cancelled.', 409);
+      }
+      const output = await fs.open(device, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_EXCL);
+      try {
+        const stat = await output.stat();
+        if (!stat.isBlockDevice() || linuxDeviceNumber(stat.rdev) !== target.majorMinor) throw requestError('Device identity changed; flash cancelled.', 409);
+        await pipeline(image.createReadStream({ autoClose: false }), output.createWriteStream({ autoClose: false }));
+        await output.sync();
+      } finally {
+        await output.close();
+      }
+      return { device, image: name, status: 'flashed' };
+    } finally {
+      await image.close();
+    }
+  }));
+}
+
+async function buildImage(imagePath, stagingDir, sizeMiB, branches, exportData) {
+  const dataDir = path.join(stagingDir, 'kido-knowledge');
+  await fs.mkdir(dataDir, { mode: 0o700 });
+  await fs.writeFile(path.join(dataDir, 'knowledge-tree.json'), JSON.stringify({ branches, ...exportData.tree }, null, 2), { mode: 0o600, flag: 'wx' });
+  await fs.writeFile(path.join(dataDir, 'kido-cache.json'), JSON.stringify(exportData.cache, null, 2), { mode: 0o600, flag: 'wx' });
+  await fs.writeFile(path.join(dataDir, 'manifest.json'), JSON.stringify({ format: 'FAT32', createdAt: new Date().toISOString(), branches }, null, 2), { mode: 0o600, flag: 'wx' });
+  await runCommand('qemu-img', ['create', '-f', 'raw', imagePath, `${sizeMiB}M`], 60000);
+  await runCommand('mformat', ['-i', imagePath, '-F', '::'], 120000);
+  await runCommand('mcopy', ['-s', '-i', imagePath, dataDir, '::/'], 180000);
+}
+
 function scheduleExport(job, sizeMiB, branches, exportData) {
   setImmediate(async () => {
     let stagingDir;
@@ -342,32 +542,13 @@ function scheduleExport(job, sizeMiB, branches, exportData) {
       job.progress = 5;
       await fs.mkdir(EXPORTS_DIR, { recursive: true, mode: 0o700 });
       stagingDir = await fs.mkdtemp(path.join(EXPORTS_DIR, `build-${job.id}-`));
-      const dataDir = path.join(stagingDir, 'kido-knowledge');
-      await fs.mkdir(dataDir, { mode: 0o700 });
-      await fs.writeFile(
-        path.join(dataDir, 'knowledge-tree.json'),
-        JSON.stringify({ branches, ...exportData.tree }, null, 2),
-        { mode: 0o600, flag: 'wx' },
-      );
-      await fs.writeFile(
-        path.join(dataDir, 'kido-cache.json'),
-        JSON.stringify(exportData.cache, null, 2),
-        { mode: 0o600, flag: 'wx' },
-      );
-      await fs.writeFile(
-        path.join(dataDir, 'manifest.json'),
-        JSON.stringify({ format: 'ext4', createdAt: new Date().toISOString(), branches }, null, 2),
-        { mode: 0o600, flag: 'wx' },
-      );
-
       job.progress = 15;
       imagePath = path.join(EXPORTS_DIR, `${job.id}.img`);
-      await runCommand('qemu-img', ['create', '-f', 'raw', imagePath, `${sizeMiB}M`], 60000);
-      job.progress = 35;
-      await runCommand('mkfs.ext4', ['-F', '-d', dataDir, imagePath], 180000);
+      await buildImage(imagePath, stagingDir, sizeMiB, branches, exportData);
       job.progress = 100;
       job.status = 'ready';
       job.filePath = imagePath;
+      job.recipe = { sizeMiB, branches, exportData };
       job.expiresAt = Date.now() + 60 * 60 * 1000;
       const expiry = setTimeout(async () => {
         await fs.rm(imagePath, { force: true });
@@ -390,6 +571,111 @@ function scheduleExport(job, sizeMiB, branches, exportData) {
   });
 }
 
+async function loadReleases() {
+  try {
+    const data = JSON.parse(await fs.readFile(RELEASES_MANIFEST, 'utf8'));
+    if (!Array.isArray(data.releases)) throw new Error('Invalid release manifest.');
+    return data.releases;
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+async function saveReleases(releases) {
+  const temp = path.join(RELEASES_DIR, `manifest-${randomUUID()}.tmp`);
+  try {
+    await fs.writeFile(temp, JSON.stringify({ releases }, null, 2), { mode: 0o600, flag: 'wx' });
+    await fs.rename(temp, RELEASES_MANIFEST);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
+
+function releaseName(value) {
+  if (typeof value !== 'string' || !/^kido-\d{4}\.(0[1-9]|1[0-2])\.01(?:-[a-zA-Z0-9_-]{1,32})?\.img$/.test(value)) {
+    throw requestError('Invalid release image name.');
+  }
+  return value;
+}
+
+function releaseTags(tags) {
+  if (!Array.isArray(tags) || tags.length > 3 || tags.some((tag) => !['monthly', 'latest', 'custom'].includes(tag))) {
+    throw requestError('Tags must be monthly, latest or custom.');
+  }
+  return [...new Set(tags)];
+}
+
+function applyTags(releases, name, tags) {
+  return releases.map((entry) => ({
+    ...entry,
+    tags: entry.name === name ? tags : entry.tags.filter((tag) => tag !== 'latest' || !tags.includes('latest')),
+  }));
+}
+
+async function withReleaseLock(action) {
+  if (releaseOperation) throw requestError('Another release operation is running.', 409);
+  releaseOperation = true;
+  try {
+    await fs.mkdir(RELEASES_DIR, { recursive: true, mode: 0o700 });
+    return await action();
+  } finally {
+    releaseOperation = false;
+  }
+}
+
+async function createRelease(body) {
+  requireObject(body);
+  const tags = releaseTags(body.tags);
+  const job = exportJobs.get(body.jobId);
+  if (!job || job.status !== 'ready' || !job.recipe) throw requestError('A ready export is required.', 409);
+  const date = new Date();
+  const suffix = body.customName ? `-${body.customName}` : '';
+  const name = releaseName(`kido-${date.getUTCFullYear()}.${String(date.getUTCMonth() + 1).padStart(2, '0')}.01${suffix}.img`);
+  return withReleaseLock(async () => {
+    const releases = await loadReleases();
+    if (releases.some((entry) => entry.name === name)) throw requestError('Release already exists.', 409);
+    const image = path.join(RELEASES_DIR, name);
+    const recipe = `${image}.json`;
+    let imageCreated = false;
+    let recipeCreated = false;
+    try {
+      await fs.copyFile(job.filePath, image, constants.COPYFILE_EXCL);
+      imageCreated = true;
+      await fs.chmod(image, 0o600);
+      await fs.writeFile(recipe, JSON.stringify(job.recipe), { flag: 'wx', mode: 0o600 });
+      recipeCreated = true;
+      const entry = { name, tags, createdAt: new Date().toISOString(), sizeMiB: job.recipe.sizeMiB };
+      await saveReleases(applyTags([...releases, entry], name, tags));
+      return entry;
+    } catch (error) {
+      if (imageCreated) await fs.rm(image, { force: true });
+      if (recipeCreated) await fs.rm(recipe, { force: true });
+      throw error;
+    }
+  });
+}
+
+async function rebuildRelease(name) {
+  releaseName(name);
+  return withReleaseLock(async () => {
+    const releases = await loadReleases();
+    if (!releases.some((entry) => entry.name === name)) throw requestError('Release not found.', 404);
+    const image = path.join(RELEASES_DIR, name);
+    const recipe = JSON.parse(await fs.readFile(`${image}.json`, 'utf8'));
+    const staging = await fs.mkdtemp(path.join(RELEASES_DIR, 'rebuild-'));
+    const tempImage = path.join(staging, 'image.img');
+    try {
+      await buildImage(tempImage, staging, recipe.sizeMiB, recipe.branches, recipe.exportData);
+      await fs.chmod(tempImage, 0o600);
+      await fs.rename(tempImage, image);
+      return { name, status: 'rebuilt' };
+    } finally {
+      await fs.rm(staging, { recursive: true, force: true });
+    }
+  });
+}
+
 async function handleApiRequest(req, res) {
   const url = new URL(req.url || '/', 'http://127.0.0.1');
   const pathname = url.pathname;
@@ -407,6 +693,55 @@ async function handleApiRequest(req, res) {
   }
 
   try {
+    if (pathname === '/api/lessons' && req.method === 'GET') {
+      sendJson(res, 200, { lessons: await listLessons() });
+      return true;
+    }
+    if (pathname === '/api/seeds' && req.method === 'POST') {
+      const result = await submitSeed(await readJson(req, 16 * 1024));
+      sendJson(res, result.state === 'submitted' ? 200 : 409, result);
+      return true;
+    }
+    if (pathname === '/api/system/releases' && req.method === 'GET') {
+      sendJson(res, 200, { releases: await loadReleases() });
+      return true;
+    }
+    if (pathname === '/api/system/releases' && req.method === 'POST') {
+      sendJson(res, 201, await createRelease(await readJson(req, 16 * 1024)));
+      return true;
+    }
+    const releaseRoute = pathname.match(/^\/api\/system\/releases\/([^/]+)(?:\/(tags|rebuild))?$/);
+    if (releaseRoute) {
+      const name = releaseName(decodeURIComponent(releaseRoute[1]));
+      if (req.method === 'POST' && releaseRoute[2] === 'rebuild') {
+        sendJson(res, 200, await rebuildRelease(name));
+        return true;
+      }
+      if (req.method === 'POST' && releaseRoute[2] === 'tags') {
+        const body = requireObject(await readJson(req, 16 * 1024));
+        const tags = releaseTags(body.tags);
+        const releases = await withReleaseLock(async () => {
+          const current = await loadReleases();
+          if (!current.some((entry) => entry.name === name)) throw requestError('Release not found.', 404);
+          const updated = applyTags(current, name, tags);
+          await saveReleases(updated);
+          return updated;
+        });
+        sendJson(res, 200, { releases });
+        return true;
+      }
+      if (req.method === 'DELETE' && !releaseRoute[2]) {
+        await withReleaseLock(async () => {
+          const releases = await loadReleases();
+          if (!releases.some((entry) => entry.name === name)) throw requestError('Release not found.', 404);
+          await fs.rm(path.join(RELEASES_DIR, name));
+          await fs.rm(path.join(RELEASES_DIR, `${name}.json`));
+          await saveReleases(releases.filter((entry) => entry.name !== name));
+        });
+        sendJson(res, 200, { deleted: name });
+        return true;
+      }
+    }
     if (pathname === '/api/exhalis/files' && req.method === 'GET') {
       sendJson(res, 200, { files: await loadWhitelist() });
       return true;
@@ -463,12 +798,16 @@ async function handleApiRequest(req, res) {
     }
 
     if (pathname === '/api/system/usb' && req.method === 'GET') {
-      sendJson(res, 200, { devices: await getUsbDevices() });
+      sendJson(res, 200, await getUsbTopology());
       return true;
     }
     if (pathname === '/api/system/usb/format' && req.method === 'POST') {
       const body = requireObject(await readJson(req, 16 * 1024));
       sendJson(res, 200, await formatUsb(body));
+      return true;
+    }
+    if (pathname === '/api/system/usb/flash' && req.method === 'POST') {
+      sendJson(res, 200, await flashUsb(await readJson(req, 16 * 1024)));
       return true;
     }
 
