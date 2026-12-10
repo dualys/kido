@@ -41,8 +41,79 @@ export class AmbientEngine {
   private mood = moods.Wind;
   private activity = 0.3;
   private volume = 0.5;
+  private analyser: AnalyserNode | null = null;
+  private programVoices: OscillatorNode[] = [];
+  private programTimer = 0;
+  private mediaWired = false;
 
   get running() { return this.ctx?.state === 'running'; }
+
+  readSpectrum() {
+    if (!this.analyser) return Array.from({ length: 8 }, () => 0);
+    const bins = new Uint8Array(this.analyser.frequencyBinCount);
+    this.analyser.getByteFrequencyData(bins);
+    const width = Math.max(1, Math.floor(bins.length / 8));
+    return Array.from({ length: 8 }, (_, index) => {
+      let sum = 0;
+      for (let offset = 0; offset < width; offset += 1) sum += bins[index * width + offset] ?? 0;
+      return sum / width / 255;
+    });
+  }
+
+  async awaken() {
+    if (!this.ctx) this.build();
+    await this.ctx?.resume();
+  }
+
+  wireMedia(audio: HTMLAudioElement) {
+    if (this.mediaWired) return;
+    if (!this.ctx) this.build();
+    if (!this.ctx || !this.analyser) return;
+    this.ctx.createMediaElementSource(audio).connect(this.analyser);
+    this.mediaWired = true;
+  }
+
+  async playProgram(duration: number, onEnded: () => void) {
+    window.clearTimeout(this.timer);
+    this.stopProgram();
+    if (!this.ctx) this.build();
+    await this.ctx?.resume();
+    const ctx = this.ctx;
+    const filter = this.filter;
+    if (!ctx || !filter) return;
+    this.hushDrones();
+    const length = Math.max(0.4, duration);
+    const now = ctx.currentTime;
+    const end = now + length;
+    const primes = [2, 3, 5, 7, 11, 13, 17, 19];
+    this.programVoices = primes.map((prime, index) => {
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const degree = this.mood.scale[prime % this.mood.scale.length];
+      const octave = index < 2 ? -1 : index > 5 ? 1 : 0;
+      oscillator.type = index % 2 ? 'triangle' : 'sine';
+      oscillator.frequency.value = this.frequency(degree, octave);
+      oscillator.detune.value = (prime - 11) * 1.4;
+      const entry = Math.min(now + prime * 0.07, end - 0.05);
+      const peak = Math.min(entry + 1.2, end - 0.02);
+      gain.gain.setValueAtTime(0.0001, now);
+      if (peak > entry) gain.gain.exponentialRampToValueAtTime(0.045 + (index === 0 ? 0.02 : 0), peak);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      oscillator.connect(gain);
+      gain.connect(filter);
+      oscillator.start(entry);
+      oscillator.stop(end + 0.05);
+      return oscillator;
+    });
+    this.programTimer = window.setTimeout(onEnded, length * 1000);
+  }
+
+  stopProgram() {
+    window.clearTimeout(this.programTimer);
+    this.programTimer = 0;
+    this.programVoices.forEach((oscillator) => { try { oscillator.stop(); } catch { /* already stopped */ } });
+    this.programVoices = [];
+  }
 
   configure(mood: Mood, activity: number) {
     this.mood = mood;
@@ -60,6 +131,7 @@ export class AmbientEngine {
 
   async start() {
     if (!this.ctx) this.build();
+    this.ensureDrones();
     await this.ctx?.resume();
     window.clearTimeout(this.timer);
     this.schedule();
@@ -67,6 +139,8 @@ export class AmbientEngine {
 
   async pause() {
     window.clearTimeout(this.timer);
+    this.stopProgram();
+    this.hushDrones();
     await this.ctx?.suspend();
   }
 
@@ -77,6 +151,7 @@ export class AmbientEngine {
 
   async dispose() {
     window.clearTimeout(this.timer);
+    this.stopProgram();
     this.drones.forEach((oscillator) => { try { oscillator.stop(); } catch { /* already stopped */ } });
     this.drones = [];
     const ctx = this.ctx;
@@ -106,22 +181,36 @@ export class AmbientEngine {
     delay.connect(feedback);
     feedback.connect(delay);
     delay.connect(master);
-    master.connect(ctx.destination);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.82;
+    master.connect(analyser);
+    analyser.connect(ctx.destination);
     this.ctx = ctx;
     this.master = master;
     this.filter = filter;
+    this.analyser = analyser;
+  }
+
+  private ensureDrones() {
+    if (this.drones.length || !this.ctx || !this.filter) return;
     this.drones = [0, 7].map((interval) => {
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const oscillator = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
       oscillator.type = 'sine';
       oscillator.frequency.value = this.frequency(interval, -1);
       oscillator.detune.value = interval ? 4 : -3;
       gain.gain.value = 0.12;
       oscillator.connect(gain);
-      gain.connect(filter);
+      gain.connect(this.filter!);
       oscillator.start();
       return oscillator;
     });
+  }
+
+  private hushDrones() {
+    this.drones.forEach((oscillator) => { try { oscillator.stop(); } catch { /* already stopped */ } });
+    this.drones = [];
   }
 
   private retuneDrones() {

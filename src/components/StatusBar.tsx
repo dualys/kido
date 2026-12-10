@@ -114,7 +114,7 @@ export function StatusBar({ apiBaseUrl = 'http://127.0.0.1:7789' }: StatusBarPro
   const nowMs = now.getTime();
 
   return (
-    <footer className="fixed bottom-0 left-0 right-0 h-10 px-4 sm:px-6 bg-[#12151C] border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-300 select-none gap-2">
+    <footer className="fixed bottom-0 left-0 right-0 z-30 h-10 px-4 sm:px-6 bg-[#12151C] border-t border-zinc-800/80 flex items-center justify-between text-xs text-zinc-300 select-none gap-2">
       <div className="font-serif font-semibold tracking-wide text-zinc-100 shrink-0">
         {status?.sanctuary ?? '—'}
       </div>

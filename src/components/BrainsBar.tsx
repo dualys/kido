@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { MusicPlayer } from './MusicPlayer';
 
 export interface BrainInfo {
   id: number;
@@ -57,7 +56,6 @@ export function BrainsBar() {
         return <span key={id} title={`Brain ${id}: ${phase}${offline ? ' (last known)' : ''}`} className="flex items-center gap-1 text-xs"><i className={`pulsar ${color}`} />{id.toString(2).padStart(3, '0')}</span>;
       })}
     </div>
-    <MusicPlayer season={status.season} activeBrains={brains.filter((brain) => /awake|active/i.test(brain.phase)).length} />
     {offline && <span className="text-amber-400 text-xs">API offline</span>}
   </header>;
 }

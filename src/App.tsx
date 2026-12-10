@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Boxes, Command, FlaskConical, HardDrive, LayoutDashboard, Menu, TerminalSquare, X } from 'lucide-react';
+import { BookOpen, Boxes, Command, Disc3, FlaskConical, HardDrive, LayoutDashboard, Menu, TerminalSquare, X } from 'lucide-react';
 import { BrainsBar } from './components/BrainsBar';
 import { KlmTerminal } from './components/KlmTerminal';
 import { MorningReportPage } from './components/MorningReportPage';
@@ -21,10 +21,14 @@ import { getWikiConcepts, useKnowledge } from './components/useKnowledge';
 import { normalizeSearch } from './components/text';
 import { useSeeds } from './components/useSeeds';
 import { useBattery } from './components/useBattery';
+import { PlaybackProvider } from './components/playback';
+import { SanctuaryPlayerBar } from './components/SanctuaryPlayerBar';
+import { NocturnePlaylists } from './components/NocturnePlaylists';
 
-type Page = 'dashboard' | 'wiki' | 'research' | 'terminal' | 'exhalis' | 'system' | 'morning' | 'image';
+type Page = 'dashboard' | 'wiki' | 'research' | 'terminal' | 'exhalis' | 'system' | 'morning' | 'image' | 'nocturne';
 const pages = [
   { id: 'dashboard', label: 'Sanctuary & Constellation', icon: LayoutDashboard },
+  { id: 'nocturne', label: 'Nocturne Playlists', icon: Disc3 },
   { id: 'wiki', label: 'Knowledge Ark', icon: BookOpen },
   { id: 'research', label: 'Research & Reflections', icon: FlaskConical },
   { id: 'terminal', label: 'KLM Terminal & Cycles', icon: TerminalSquare },
@@ -76,7 +80,8 @@ export default function App() {
   ];
   const selectedResult = Math.min(activeResult, Math.max(0, results.length - 1));
 
-  return <div className="min-h-screen bg-[#0B0D11] text-zinc-100 pb-14 pl-16">
+  return <PlaybackProvider concepts={wikiConcepts} onOpenConcept={openConcept} suspended={sleep}>
+    <div className="min-h-screen bg-[#0B0D11] text-zinc-100 pb-28 pl-16">
     <nav className="icon-bar" aria-label="Main navigation">
       <button className="icon-bar-button" data-tooltip="Command Palette (Ctrl+K)" aria-label="Open Command Palette" onClick={() => { setQuery(''); setActiveResult(0); setPalette(true); }}><Command /></button>
       <div className="icon-bar-separator" role="separator" />
@@ -132,6 +137,7 @@ export default function App() {
         }} /><KnowledgeConstellation /></>}
         {page === 'wiki' && <>{notice && <p role="status" className="text-sm text-amber-300">{notice}</p>}<KnowledgeWiki data={article ? { ...data, concepts: [...data.concepts, { id: `research:${article.id}`, label: article.title, description: article.snippet, confidence: NaN, brain: article.brain ?? -1, origin: 'Récolté Web' }] } : data} selected={selected} onSelect={setSelected} seeds={seeds} /><EditionStudio /></>}
         {page === 'research' && <><ResearchTable /><ReadyProposalsTable /><ProposalsTable /><ReflectionsTable /><NightReviewTable onOpenMorningReport={() => navigate('morning')} /></>}
+        {page === 'nocturne' && <NocturnePlaylists />}
         {page === 'exhalis' && <ExhalisPortal onBack={() => navigate('dashboard')} />}
         {page === 'system' && <><UsbManagerPage onBack={() => navigate('dashboard')} /><button className="wiki-button" onClick={() => navigate('image')}>Export QEMU Image</button></>}
         {page === 'morning' && <MorningReportPage onBack={() => navigate('research')} />}
@@ -139,6 +145,8 @@ export default function App() {
       </>}
       {terminalStarted && <div hidden={page !== 'terminal' || sleep}><KlmTerminal /></div>}
     </main>
+    <SanctuaryPlayerBar />
     <StatusBar />
-  </div>;
+    </div>
+  </PlaybackProvider>;
 }

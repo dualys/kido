@@ -12,7 +12,9 @@ interface AuthorizedFile {
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
+const MAX_TOTAL_BYTES = MAX_AUDIO_BYTES;
+const audioPattern = /\.(mp3|ogg|flac|wav|opus|m4a)$/i;
 
 async function encodeFile(file: File) {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -57,12 +59,12 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
     if (!fileList?.length) return;
     const selected = Array.from(fileList);
     const total = selected.reduce((sum, file) => sum + file.size, 0);
-    if (selected.some((file) => file.size > MAX_FILE_BYTES)) {
-      setError('Each file must be 10 MiB or smaller.');
+    if (selected.some((file) => file.size > (audioPattern.test(file.name) ? MAX_AUDIO_BYTES : MAX_FILE_BYTES))) {
+      setError('Documents must be 10 MiB or smaller. Audio files must be 50 MiB or smaller.');
       return;
     }
     if (total > MAX_TOTAL_BYTES) {
-      setError('The combined selection must be 25 MiB or smaller.');
+      setError('The combined selection must be 50 MiB or smaller.');
       return;
     }
 
@@ -126,8 +128,8 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
         <div className="mb-3 flex items-start gap-2 text-sm text-emerald-200">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            Allowed formats: TXT, MD, PDF, JSON, CSV, MP3, OGG, FLAC, WAV, OPUS (audio plays in the Sanctuary player). Hidden paths and traversal are rejected server-side.
-            Limits: 10 MiB per file, 25 MiB per selection.
+            Allowed formats: TXT, MD, PDF, JSON, CSV, MP3, OGG, FLAC, WAV, OPUS, M4A. Audio plays in the Nocturne player. Hidden paths and traversal are rejected server-side.
+            Limits: 10 MiB per document, 50 MiB per audio file, 50 MiB per selection.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -160,7 +162,7 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
             className="sr-only"
             type="file"
             multiple
-            accept=".txt,.md,.pdf,.json,.csv,.mp3,.ogg,.flac,.wav,.opus"
+            accept=".txt,.md,.pdf,.json,.csv,.mp3,.ogg,.flac,.wav,.opus,.m4a"
             onChange={(event) => void authorizeFiles(event.target.files)}
             aria-label="Select files to authorize"
           />
@@ -170,7 +172,7 @@ export function ExhalisPortal({ onBack }: { onBack: () => void }) {
             type="file"
             multiple
             webkitdirectory=""
-            accept=".txt,.md,.pdf,.json,.csv,.mp3,.ogg,.flac,.wav,.opus"
+            accept=".txt,.md,.pdf,.json,.csv,.mp3,.ogg,.flac,.wav,.opus,.m4a"
             onChange={(event) => void authorizeFiles(event.target.files)}
             aria-label="Select a folder to authorize"
           />
