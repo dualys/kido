@@ -15,14 +15,9 @@ const distDir = path.resolve(__dirname, '../dist');
 const port = Number(process.env.PORT) || 9987;
 const apiPort = Number(process.env.KJ_PORT) || 7789;
 const allInterfaces = process.argv.includes('--host');
+const noOpen = process.argv.includes('--no-open');
 const host = allInterfaces ? '0.0.0.0' : '127.0.0.1';
-
-const bundledKj = path.join(__dirname, 'kj');
-const kjBin = fs.existsSync(bundledKj) ? bundledKj : 'kj';
-
-const bundledKlm = path.join(__dirname, 'klm');
-const klmBin = fs.existsSync(bundledKlm) ? bundledKlm : 'klm';
-
+const klmBin = process.env.KLM_BIN || 'klm';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -33,7 +28,6 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-let kjChild = null;
 let server = null;
 let shuttingDown = false;
 const activeTerms = new Set();
@@ -43,7 +37,6 @@ function printStatus(label, badge, ok = true) {
   const star = ok ? pc.green('*') : pc.yellow('*');
   const badgeColor = ok ? pc.green : pc.yellow;
 
-  // Badge centré sur exactement 6 caractères (ex: "[  OK  ]", "[ 7789 ]", "[ WAIT ]")
   const innerWidth = 6;
   const trimmed = String(badge).slice(0, innerWidth);
   const padTotal = Math.max(0, innerWidth - trimmed.length);
@@ -75,7 +68,7 @@ function getNetworkHosts() {
   return hosts;
 }
 
-function checkApi() {
+function checkExternalApi() {
   return new Promise((resolve) => {
     const req = http.get(`http://127.0.0.1:${apiPort}/status`, (res) => {
       res.resume();
@@ -89,67 +82,27 @@ function checkApi() {
   });
 }
 
-async function waitForApi(timeoutMs = 120000) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (await checkApi()) return true;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  return false;
-}
+function openBrowser(url) {
+  if (noOpen) return;
+  const cmd =
+    process.platform === 'darwin'
+      ? 'open'
+      : process.platform === 'win32'
+        ? 'start'
+        : 'xdg-open';
 
-function startKj() {
-  kjChild = spawn(kjBin, [], {
-    stdio: ['ignore', 'ignore', 'pipe'],
-    env: { ...process.env },
-    detached: true,
-  });
-
-  kjChild.stderr.on('data', (chunk) => {
-    for (const line of chunk.toString().split('\n').filter(Boolean)) {
-      printStatus(`kj: ${line}`, 'WARN', false);
-    }
-  });
-
-  kjChild.on('error', (err) => {
-    printStatus(`kj failed to start: ${err.message}`, 'FAIL', false);
-    kjChild = null;
-  });
-
-  kjChild.on('exit', (code) => {
-    if (!shuttingDown) {
-      printStatus(`kj exited unexpectedly (code ${code ?? 'null'})`, 'FAIL', false);
-    }
-    kjChild = null;
-  });
-}
-
-function stopKj() {
-  return new Promise((resolve) => {
-    if (!kjChild || kjChild.killed || kjChild.exitCode !== null) {
-      return resolve();
-    }
-    kjChild.once('exit', () => {
-      printStatus('kj stopped', 'OK', true);
-      resolve();
+  try {
+    const child = spawn(cmd, [url], {
+      stdio: 'ignore',
+      detached: true,
     });
-    try {
-      process.kill(-kjChild.pid, 'SIGTERM');
-    } catch {
-      kjChild.kill('SIGTERM');
-    }
-
-    setTimeout(() => {
-      if (kjChild && kjChild.exitCode === null) {
-        try {
-          process.kill(-kjChild.pid, 'SIGKILL');
-        } catch {
-          kjChild.kill('SIGKILL');
-        }
-      }
-      resolve();
-    }, 2000);
-  });
+    child.on('error', () => {
+      // Ignore en environnement headless (ex. appliance QEMU sans interface graphique)
+    });
+    child.unref();
+  } catch {
+    // Ignore si aucun navigateur n'est disponible
+  }
 }
 
 async function shutdown() {
@@ -169,7 +122,6 @@ async function shutdown() {
     printStatus('kido server stopped', 'OK', true);
   }
 
-  await stopKj();
   stopLocalTools();
   process.exit(0);
 }
@@ -178,19 +130,12 @@ process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 process.on('SIGHUP', shutdown);
 
-// 1. Démarrer kj en premier (ou réutiliser une instance déjà prête)
-let apiReady = await checkApi();
+// 1. Vérification passive du service externe kj (géré par rc.d ou systemd)
+const apiReady = await checkExternalApi();
 if (apiReady) {
-  printStatus('kj already running on localhost', String(apiPort), true);
+  printStatus('kj service detected on localhost', String(apiPort), true);
 } else {
-  printStatus('starting kj and loading registry...', 'WAIT', false);
-  startKj();
-  apiReady = await waitForApi(120000);
-  if (apiReady) {
-    printStatus('kj started on localhost', String(apiPort), true);
-  } else {
-    printStatus('kj offline (using local cache)', 'WARN', false);
-  }
+  printStatus('kj service offline (using local cache)', 'WARN', false);
 }
 
 // 2. Serveur HTTP statique
@@ -210,16 +155,20 @@ server = http.createServer(async (req, res) => {
   fs.createReadStream(filePath).pipe(res);
 });
 
-// 3. Terminal WebSocket klm (/ws/term)
+// 3. Terminal WebSocket klm (/ws/term) compatible Linux & FreeBSD/BSD
 const wss = new WebSocketServer({ server, path: '/ws/term' });
 
 wss.on('connection', (ws, req) => {
   const clientIp = req.socket.remoteAddress || 'unknown';
   printStatus(`klm term session opened (${clientIp})`, 'PTY', true);
 
-  // Crée un vrai PTY Linux avec gestion dynamique de la taille (TIOCSWINSZ / SIGWINCH pour crossterm)
+  const userShell = process.env.SHELL || '/bin/sh';
+
   const pyBridge = `
 import os, pty, sys, fcntl, termios, struct, select, signal
+
+shell = sys.argv[1]
+cmd_str = sys.argv[2]
 
 master_fd, slave_fd = pty.openpty()
 pid = os.fork()
@@ -231,7 +180,7 @@ if pid == 0:
     os.dup2(slave_fd, 2)
     os.close(master_fd)
     os.close(slave_fd)
-    os.execvp("bash", ["bash", "-c", sys.argv[1]])
+    os.execvp(shell, [os.path.basename(shell), "-c", cmd_str])
 
 os.close(slave_fd)
 stdin_fd = sys.stdin.buffer.fileno()
@@ -252,7 +201,6 @@ while True:
         cmd = os.read(stdin_fd, 4096)
         if not cmd:
             break
-        # Protocole : b"\\x00RESIZE:cols,rows\\n" modifie la taille du PTY
         if cmd.startswith(b"\\x00RESIZE:"):
             try:
                 line = cmd.split(b"\\n", 1)[0]
@@ -265,8 +213,9 @@ while True:
         else:
             os.write(master_fd, cmd)
 `;
-  const shellCmd = `${klmBin}; exec bash -i`;
-  const termProc = spawn('python3', ['-c', pyBridge, shellCmd], {
+
+  const shellCmd = `${klmBin}; exec ${userShell} -i`;
+  const termProc = spawn('python3', ['-c', pyBridge, userShell, shellCmd], {
     env: {
       ...process.env,
       TERM: 'xterm-256color',
@@ -329,4 +278,7 @@ server.listen(port, host, () => {
     printStatus(`kido started on ${h}`, String(port), true);
   }
   printStatus(`kido term ready on ws://${allInterfaces ? '0.0.0.0' : 'localhost'}:${port}/ws/term`, String(port), true);
+
+  // Ouvre automatiquement le navigateur (sauf si --no-open est passé, utile pour le service rc.d)
+  openBrowser(`http://localhost:${port}`);
 });
