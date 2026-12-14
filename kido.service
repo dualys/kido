@@ -1,0 +1,13 @@
+[Unit]
+Description=The kognitara web interface
+After=network.target kj.service
+Wants=network-online.target
+
+[Service]
+Restart=always
+Type=simple
+ExecStart=kido --host
+Environment=
+
+[Install]
+WantedBy=multi-user.target
